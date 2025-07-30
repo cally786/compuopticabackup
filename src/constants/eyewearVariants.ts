@@ -21,8 +21,21 @@ export interface EyewearMaterial {
   description: string
 }
 
+/**
+ * Interface for eyewear style configuration
+ * @interface EyewearStyle
+ * @property {string} value - Unique identifier for the style (e.g., 'aviador', 'wayfarer')
+ * @property {string} label - Human-readable display name (e.g., 'Aviador', 'Wayfarer')
+ * @property {string} description - Detailed description of the style characteristics
+ */
+export interface EyewearStyle {
+  value: string
+  label: string
+  description: string
+}
+
 // ===== COLORES ESTÁNDAR PARA GAFAS =====
-export const EYEWEAR_COLORS: EyewearColor[] = [
+export const EYEWEAR_COLORS: readonly EyewearColor[] = Object.freeze([
   // ===== BÁSICOS CLÁSICOS =====
   { value: 'negro', label: 'Negro', hexCode: '#000000', cssClass: 'bg-black' },
   { value: 'marron', label: 'Marrón', hexCode: '#8B4513', cssClass: 'bg-amber-800' },
@@ -91,11 +104,11 @@ export const EYEWEAR_COLORS: EyewearColor[] = [
   { value: 'coral', label: 'Coral', cssClass: 'bg-orange-400' },
   { value: 'menta', label: 'Menta', cssClass: 'bg-green-300' },
   { value: 'lila', label: 'Lila', cssClass: 'bg-purple-300' }
-]
+])
 
 // ===== TALLAS ESTÁNDAR PARA GAFAS =====
 // Basado en medidas reales de la industria (Lens Width - Bridge Width - Temple Length)
-export const EYEWEAR_SIZES: EyewearSize[] = [
+export const EYEWEAR_SIZES: readonly EyewearSize[] = Object.freeze([
   // ===== TALLAS POR CATEGORÍA =====
   { value: 'xs', label: 'XS (47-50mm)', description: 'Extra Pequeña - Cara estrecha, niños' },
   { value: 's', label: 'S (51-53mm)', description: 'Pequeña - Cara delgada, rostro angular' },
@@ -126,10 +139,10 @@ export const EYEWEAR_SIZES: EyewearSize[] = [
   { value: '54-16-140', label: '54-16-140', description: 'Mediano: 54mm lente, 16mm puente, 140mm patilla' },
   { value: '56-17-145', label: '56-17-145', description: 'Grande: 56mm lente, 17mm puente, 145mm patilla' },
   { value: '58-15-145', label: '58-15-145', description: 'Grande: 58mm lente, 15mm puente, 145mm patilla' }
-]
+])
 
 // ===== MATERIALES ESTÁNDAR PARA GAFAS =====
-export const EYEWEAR_MATERIALS: EyewearMaterial[] = [
+export const EYEWEAR_MATERIALS: readonly EyewearMaterial[] = Object.freeze([
   // ===== ACETATOS =====
   { value: 'acetato_celulosa', label: 'Acetato de Celulosa', description: 'Material clásico de algodón y fibras de madera, hipoalergénico' },
   { value: 'bio_acetato', label: 'Bio-Acetato', description: 'Acetato ecológico 100% biodegradable en 115 días, libre de BPA' },
@@ -188,10 +201,16 @@ export const EYEWEAR_MATERIALS: EyewearMaterial[] = [
   { value: 'policarbonato', label: 'Policarbonato', description: 'Resistente a impactos, lentes de seguridad, deportivo' },
   { value: 'acetato_marino', label: 'Acetato Marino', description: 'Acetato resistente a agua salada, uso náutico' },
   { value: 'titanio_medico', label: 'Titanio Médico', description: 'Grado médico, biocompatible, para pieles sensibles' }
-]
+])
 
 // ===== ESTILOS ESTÁNDAR PARA GAFAS =====
-export const EYEWEAR_STYLES = [
+/**
+ * Standard eyewear styles with comprehensive categorization
+ * Organized by: Classic, Geometric, Modern, Sports, Vintage, Specialized, Unique, Minimalist
+ * @type {EyewearStyle[]}
+ * @readonly
+ */
+export const EYEWEAR_STYLES: readonly EyewearStyle[] = Object.freeze([
   // ===== CLÁSICOS ATEMPORALES =====
   { value: 'aviador', label: 'Aviador', description: 'Icónico militar, lentes gota invertida, puente doble' },
   { value: 'wayfarer', label: 'Wayfarer', description: 'Ray-Ban clásico, rectangular trapecio, esquinas redondeadas' },
@@ -245,40 +264,139 @@ export const EYEWEAR_STYLES = [
   { value: 'escandinavo', label: 'Escandinavo', description: 'Minimalista nórdico, materiales naturales' },
   { value: 'futurista', label: 'Futurista', description: 'Formas innovadoras, materiales avanzados' },
   { value: 'arquitectonico', label: 'Arquitectónico', description: 'Inspirado en estructuras, líneas constructivistas' }
-]
+])
+
+// ===== PERFORMANCE-OPTIMIZED LOOKUP MAPS =====
+// Internal caches for O(1) lookups while preserving original array-based API
+
+/**
+ * Internal performance cache for color lookups - O(1) vs O(n)
+ * @private
+ */
+const COLOR_LOOKUP_MAP = new Map<string, EyewearColor>(
+  EYEWEAR_COLORS.map(color => [color.value, color])
+)
+
+/**
+ * Internal performance cache for size lookups - O(1) vs O(n)
+ * @private
+ */
+const SIZE_LOOKUP_MAP = new Map<string, EyewearSize>(
+  EYEWEAR_SIZES.map(size => [size.value, size])
+)
+
+/**
+ * Internal performance cache for material lookups - O(1) vs O(n)
+ * @private
+ */
+const MATERIAL_LOOKUP_MAP = new Map<string, EyewearMaterial>(
+  EYEWEAR_MATERIALS.map(material => [material.value, material])
+)
+
+/**
+ * Internal performance cache for style lookups - O(1) vs O(n)
+ * @private
+ */
+const STYLE_LOOKUP_MAP = new Map<string, EyewearStyle>(
+  EYEWEAR_STYLES.map(style => [style.value, style])
+)
 
 // ===== HELPER FUNCTIONS =====
 
+/**
+ * Retrieves eyewear color configuration by value identifier
+ * @param {string} value - The color value identifier (e.g., 'negro', 'carey_clasico')
+ * @returns {EyewearColor | undefined} Color configuration object or undefined if not found
+ * @example
+ * const blackColor = getColorByValue('negro')
+ * // Returns: { value: 'negro', label: 'Negro', hexCode: '#000000', cssClass: 'bg-black' }
+ */
 export function getColorByValue(value: string): EyewearColor | undefined {
-  return EYEWEAR_COLORS.find(color => color.value === value)
+  return COLOR_LOOKUP_MAP.get(value)
 }
 
+/**
+ * Retrieves eyewear size configuration by value identifier
+ * @param {string} value - The size value identifier (e.g., 'xs', '54', '52-18-140')
+ * @returns {EyewearSize | undefined} Size configuration object or undefined if not found
+ * @example
+ * const mediumSize = getSizeByValue('m')
+ * // Returns: { value: 'm', label: 'M (54-56mm)', description: 'Mediana - Talla más común, rostro promedio' }
+ */
 export function getSizeByValue(value: string): EyewearSize | undefined {
-  return EYEWEAR_SIZES.find(size => size.value === value)
+  return SIZE_LOOKUP_MAP.get(value)
 }
 
+/**
+ * Retrieves eyewear material configuration by value identifier
+ * @param {string} value - The material value identifier (e.g., 'acetato_celulosa', 'titanio_puro')
+ * @returns {EyewearMaterial | undefined} Material configuration object or undefined if not found
+ * @example
+ * const titanium = getMaterialByValue('titanio_puro')
+ * // Returns: { value: 'titanio_puro', label: 'Titanio Puro', description: 'Metal aeroespacial...' }
+ */
 export function getMaterialByValue(value: string): EyewearMaterial | undefined {
-  return EYEWEAR_MATERIALS.find(material => material.value === value)
+  return MATERIAL_LOOKUP_MAP.get(value)
 }
 
-export function getStyleByValue(value: string) {
-  return EYEWEAR_STYLES.find(style => style.value === value)
+/**
+ * Retrieves eyewear style configuration by value identifier
+ * @param {string} value - The style value identifier (e.g., 'aviador', 'wayfarer', 'cat_eye')
+ * @returns {EyewearStyle | undefined} Style configuration object or undefined if not found
+ * @example
+ * const aviator = getStyleByValue('aviador')
+ * // Returns: { value: 'aviador', label: 'Aviador', description: 'Icónico militar, lentes gota invertida...' }
+ */
+export function getStyleByValue(value: string): EyewearStyle | undefined {
+  return STYLE_LOOKUP_MAP.get(value)
 }
 
 // ===== VALIDATION FUNCTIONS =====
 
+/**
+ * Validates if a color value exists in the eyewear colors collection
+ * @param {string} color - The color value to validate
+ * @returns {boolean} True if the color exists, false otherwise
+ * @example
+ * isValidColor('negro') // Returns: true
+ * isValidColor('invalid_color') // Returns: false
+ */
 export function isValidColor(color: string): boolean {
-  return EYEWEAR_COLORS.some(c => c.value === color)
+  return COLOR_LOOKUP_MAP.has(color)
 }
 
+/**
+ * Validates if a size value exists in the eyewear sizes collection
+ * @param {string} size - The size value to validate
+ * @returns {boolean} True if the size exists, false otherwise
+ * @example
+ * isValidSize('m') // Returns: true
+ * isValidSize('invalid_size') // Returns: false
+ */
 export function isValidSize(size: string): boolean {
-  return EYEWEAR_SIZES.some(s => s.value === size)
+  return SIZE_LOOKUP_MAP.has(size)
 }
 
+/**
+ * Validates if a material value exists in the eyewear materials collection
+ * @param {string} material - The material value to validate
+ * @returns {boolean} True if the material exists, false otherwise
+ * @example
+ * isValidMaterial('titanio_puro') // Returns: true
+ * isValidMaterial('invalid_material') // Returns: false
+ */
 export function isValidMaterial(material: string): boolean {
-  return EYEWEAR_MATERIALS.some(m => m.value === material)
+  return MATERIAL_LOOKUP_MAP.has(material)
 }
 
+/**
+ * Validates if a style value exists in the eyewear styles collection
+ * @param {string} style - The style value to validate
+ * @returns {boolean} True if the style exists, false otherwise
+ * @example
+ * isValidStyle('aviador') // Returns: true
+ * isValidStyle('invalid_style') // Returns: false
+ */
 export function isValidStyle(style: string): boolean {
-  return EYEWEAR_STYLES.some(s => s.value === style)
+  return STYLE_LOOKUP_MAP.has(style)
 }

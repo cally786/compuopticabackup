@@ -1,0 +1,77 @@
+{
+  "timestamp": "2025-07-30T09:32:18.288Z",
+  "testParameters": {
+    "iterations": 100000,
+    "dataSize": 53,
+    "scenarios": 4
+  },
+  "results": {
+    "linear": {
+      "Scenario 1": {
+        "totalTime": 7.3058460000000025,
+        "timePerOp": 73.05846000000003,
+        "opsPerSecond": 13687668.75184612
+      },
+      "Scenario 2": {
+        "totalTime": 21.504189999999994,
+        "timePerOp": 215.04189999999994,
+        "opsPerSecond": 4650256.531401556
+      },
+      "Scenario 3": {
+        "totalTime": 38.25935300000003,
+        "timePerOp": 382.5935300000003,
+        "opsPerSecond": 2613739.965754254
+      },
+      "Scenario 4": {
+        "totalTime": 40.90619300000003,
+        "timePerOp": 409.0619300000003,
+        "opsPerSecond": 2444617.6157238567
+      }
+    },
+    "map": {
+      "Scenario 1": {
+        "totalTime": 9.240380999999985,
+        "timePerOp": 92.40380999999985,
+        "opsPerSecond": 10822064.58802945
+      },
+      "Scenario 2": {
+        "totalTime": 1.2579150000000254,
+        "timePerOp": 12.579150000000254,
+        "opsPerSecond": 79496627.35558283
+      },
+      "Scenario 3": {
+        "totalTime": 1.719333000000006,
+        "timePerOp": 17.19333000000006,
+        "opsPerSecond": 58162089.60102531
+      },
+      "Scenario 4": {
+        "totalTime": 2.8641730000000507,
+        "timePerOp": 28.641730000000507,
+        "opsPerSecond": 34914092.13060741
+      }
+    },
+    "improvements": {
+      "Scenario 1": {
+        "speedImprovement": 0.7906433728219664,
+        "timeReduction": -26.479274268852393
+      },
+      "Scenario 2": {
+        "speedImprovement": 17.095105790136504,
+        "timeReduction": 94.1503725553019
+      },
+      "Scenario 3": {
+        "speedImprovement": 22.252439172632585,
+        "timeReduction": 95.50611062345983
+      },
+      "Scenario 4": {
+        "speedImprovement": 14.28202591114409,
+        "timeReduction": 92.99819222971924
+      }
+    }
+  },
+  "summary": {
+    "avgImprovement": 13.605053561683786,
+    "avgTimeReduction": 64.04385028490714,
+    "estimatedMemoryIncrease": 106
+  }
+}
