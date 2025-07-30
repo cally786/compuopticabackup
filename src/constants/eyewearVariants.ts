@@ -21,13 +21,6 @@ export interface EyewearMaterial {
   description: string
 }
 
-/**
- * Interface for eyewear style configuration
- * @interface EyewearStyle
- * @property {string} value - Unique identifier for the style (e.g., 'aviador', 'wayfarer')
- * @property {string} label - Human-readable display name (e.g., 'Aviador', 'Wayfarer')
- * @property {string} description - Detailed description of the style characteristics
- */
 export interface EyewearStyle {
   value: string
   label: string
@@ -104,7 +97,7 @@ export const EYEWEAR_COLORS: readonly EyewearColor[] = Object.freeze([
   { value: 'coral', label: 'Coral', cssClass: 'bg-orange-400' },
   { value: 'menta', label: 'Menta', cssClass: 'bg-green-300' },
   { value: 'lila', label: 'Lila', cssClass: 'bg-purple-300' }
-])
+] as const)
 
 // ===== TALLAS ESTÁNDAR PARA GAFAS =====
 // Basado en medidas reales de la industria (Lens Width - Bridge Width - Temple Length)
@@ -139,7 +132,7 @@ export const EYEWEAR_SIZES: readonly EyewearSize[] = Object.freeze([
   { value: '54-16-140', label: '54-16-140', description: 'Mediano: 54mm lente, 16mm puente, 140mm patilla' },
   { value: '56-17-145', label: '56-17-145', description: 'Grande: 56mm lente, 17mm puente, 145mm patilla' },
   { value: '58-15-145', label: '58-15-145', description: 'Grande: 58mm lente, 15mm puente, 145mm patilla' }
-])
+] as const)
 
 // ===== MATERIALES ESTÁNDAR PARA GAFAS =====
 export const EYEWEAR_MATERIALS: readonly EyewearMaterial[] = Object.freeze([
@@ -201,7 +194,7 @@ export const EYEWEAR_MATERIALS: readonly EyewearMaterial[] = Object.freeze([
   { value: 'policarbonato', label: 'Policarbonato', description: 'Resistente a impactos, lentes de seguridad, deportivo' },
   { value: 'acetato_marino', label: 'Acetato Marino', description: 'Acetato resistente a agua salada, uso náutico' },
   { value: 'titanio_medico', label: 'Titanio Médico', description: 'Grado médico, biocompatible, para pieles sensibles' }
-])
+] as const)
 
 // ===== ESTILOS ESTÁNDAR PARA GAFAS =====
 /**
@@ -264,7 +257,7 @@ export const EYEWEAR_STYLES: readonly EyewearStyle[] = Object.freeze([
   { value: 'escandinavo', label: 'Escandinavo', description: 'Minimalista nórdico, materiales naturales' },
   { value: 'futurista', label: 'Futurista', description: 'Formas innovadoras, materiales avanzados' },
   { value: 'arquitectonico', label: 'Arquitectónico', description: 'Inspirado en estructuras, líneas constructivistas' }
-])
+] as const)
 
 // ===== PERFORMANCE-OPTIMIZED LOOKUP MAPS =====
 // Internal caches for O(1) lookups while preserving original array-based API
