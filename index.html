@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="es-CO">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    
+    <!-- SEO Meta Tags -->
+    <title>CompuÓptica - Monturas y Lentes Oftálmicos | Tienda Online Colombia</title>
+    <meta name="description" content="Descubre la mejor selección de monturas y lentes oftálmicos en Colombia. Marcas reconocidas, precios competitivos y envío gratis. ¡Compra online ahora!" />
+    <meta name="keywords" content="monturas, lentes, gafas, oftálmicos, colombia, tienda online, marcos, anteojos, vista, compuoptica" />
+    <meta name="author" content="CompuÓptica Colombia" />
+    <meta name="robots" content="index, follow" />
+    <meta name="language" content="es-CO" />
+    
+    <!-- Open Graph Meta Tags -->
+    <meta property="og:title" content="CompuÓptica - Monturas y Lentes Oftálmicos" />
+    <meta property="og:description" content="La mejor tienda online de monturas y lentes oftálmicos en Colombia. Envío gratis y garantía de calidad." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://compuoptica.co" />
+    <meta property="og:image" content="/images/og-image.jpg" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:site_name" content="CompuÓptica" />
+    
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CompuÓptica - Monturas y Lentes Oftálmicos" />
+    <meta name="twitter:description" content="Encuentra las mejores monturas y lentes en Colombia. Envío gratis y garantía." />
+    <meta name="twitter:image" content="/images/twitter-image.jpg" />
+    
+    <!-- Favicons and Icons -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0ea5e9" />
+    <meta name="msapplication-TileColor" content="#0ea5e9" />
+    <meta name="msapplication-config" content="/browserconfig.xml" />
+    
+    <!-- Colombian Market Specific -->
+    <meta name="geo.region" content="CO" />
+    <meta name="geo.placename" content="Colombia" />
+    <meta name="currency" content="COP" />
+    <meta name="price" content="Desde $89.900 COP" />
+    
+    <!-- Preconnect to External Domains -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.compuoptica.co" />
+    <link rel="preconnect" href="https://checkout.wompi.co" />
+    
+    <!-- Critical CSS (will be inlined by build process) -->
+    <style>
+      /* Critical CSS placeholder - will be replaced by build process */
+      body { 
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+        margin: 0;
+        background-color: #ffffff;
+      }
+      #root {
+        min-height: 100vh;
+      }
+      
+      /* Loading spinner for Colombian users */
+      .loading {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      }
+      .spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #ffffff20;
+        border-top: 4px solid #ffffff;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+    </style>
+    
+    <!-- Structured Data for SEO -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "OnlineStore",
+      "name": "CompuÓptica",
+      "description": "Tienda online de monturas y lentes oftálmicos en Colombia",
+      "url": "https://compuoptica.co",
+      "logo": "https://compuoptica.co/images/logo.webp",
+      "image": "https://compuoptica.co/images/og-image.jpg",
+      "telephone": "+57-1-234-5678",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Carrera 15 #93-47",
+        "addressLocality": "Bogotá",
+        "addressRegion": "Cundinamarca",
+        "postalCode": "110221",
+        "addressCountry": "CO"
+      },
+      "geo": {
+        "@type": "GeoCoordinates",
+        "latitude": "4.6097",
+        "longitude": "-74.0817"
+      },
+      "currenciesAccepted": "COP",
+      "paymentAccepted": ["Cash", "Credit Card", "Debit Card", "Bank Transfer"],
+      "priceRange": "$89,900 - $890,000 COP",
+      "openingHours": "Mo-Fr 08:00-18:00, Sa 09:00-17:00",
+      "sameAs": [
+        "https://www.instagram.com/compuoptica",
+        "https://www.facebook.com/compuoptica",
+        "https://twitter.com/compuoptica"
+      ]
+    }
+    </script>
+  </head>
+  <body>
+    <!-- Loading placeholder for Colombian market -->
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+    </div>
+    
+    <!-- Main app container -->
+    <div id="root"></div>
+    
+    <!-- Remove loading spinner when app loads -->
+    <script>
+      window.addEventListener('DOMContentLoaded', function() {
+        setTimeout(function() {
+          const loading = document.getElementById('loading');
+          if (loading) {
+            loading.style.display = 'none';
+          }
+        }, 1000);
+      });
+    </script>
+    
+    <!-- Service Worker Registration - TEMPORARILY DISABLED FOR DEBUGGING -->
+    <script>
+      // DISABLED: Service Worker to test if it's causing navigation conflicts
+      /*
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register('/sw.js')
+            .then(function(registration) {
+              console.log('✅ Service Worker registered successfully:', registration.scope);
+              
+              // Colombian market: Show update notification
+              registration.addEventListener('updatefound', function() {
+                const newWorker = registration.installing;
+                if (newWorker) {
+                  newWorker.addEventListener('statechange', function() {
+                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                      // Show update available notification
+                      if (confirm('Nueva versión disponible. ¿Actualizar ahora?')) {
+                        window.location.reload();
+                      }
+                    }
+                  });
+                }
+              });
+            })
+            .catch(function(error) {
+              console.warn('❌ Service Worker registration failed:', error);
+            });
+        });
+      }
+      */
+      console.log('🔧 Service Worker registration temporarily disabled for debugging')
+      
+      // Unregister existing service worker if present
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          for(let registration of registrations) {
+            console.log('🗑️ Unregistering existing service worker:', registration.scope)
+            registration.unregister()
+          }
+        })
+      }
+      
+      // Colombian market: Install prompt
+      let deferredPrompt;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        
+        // Show install button after 30 seconds for Colombian users
+        setTimeout(function() {
+          if (deferredPrompt && !window.matchMedia('display-mode: standalone').matches) {
+            const installBanner = document.createElement('div');
+            installBanner.innerHTML = `
+              <div style="position: fixed; bottom: 20px; left: 20px; right: 20px; background: #0ea5e9; color: white; padding: 16px; border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); z-index: 1000; display: flex; align-items: center; justify-content: space-between; font-family: -apple-system, BlinkMacSystemFont, sans-serif;">
+                <div>
+                  <div style="font-weight: 600; margin-bottom: 4px;">📱 Instalar CompuÓptica</div>
+                  <div style="font-size: 14px; opacity: 0.9;">Acceso rápido desde tu pantalla de inicio</div>
+                </div>
+                <div>
+                  <button onclick="this.parentElement.parentElement.style.display='none'" style="background: transparent; border: none; color: white; margin-right: 12px; cursor: pointer; font-size: 18px;">×</button>
+                  <button id="installBtn" style="background: white; color: #0ea5e9; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 600; cursor: pointer;">Instalar</button>
+                </div>
+              </div>
+            `;
+            document.body.appendChild(installBanner);
+            
+            document.getElementById('installBtn').addEventListener('click', function() {
+              installBanner.style.display = 'none';
+              deferredPrompt.prompt();
+              deferredPrompt.userChoice.then(function(choiceResult) {
+                if (choiceResult.outcome === 'accepted') {
+                  console.log('✅ User accepted the install prompt');
+                }
+                deferredPrompt = null;
+              });
+            });
+          }
+        }, 30000);
+      });
+    </script>
+    
+    <!-- Main React Application -->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

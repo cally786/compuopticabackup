@@ -1,0 +1,112 @@
+# Dockerfile CON LOGS EXTREMOS para desarrollo
+FROM node:20-alpine
+
+# Instalar herramientas de debugging y logs
+RUN apk add --no-cache \
+    curl \
+    htop \
+    lsof \
+    strace \
+    tcpdump \
+    procps \
+    util-linux
+
+WORKDIR /app
+
+# Configurar npm para logs detallados
+RUN npm config set loglevel verbose
+
+# Copiar dependencias
+COPY package*.json ./
+
+# Instalar con logs verbosos
+RUN npm install --verbose
+
+# Copiar código
+COPY . .
+
+# Crear directorio de logs
+RUN mkdir -p /app/logs
+
+# Variables para máximo logging
+ENV NODE_ENV=development
+ENV DEBUG=*
+ENV VITE_HOST=0.0.0.0
+ENV VITE_PORT=5173
+ENV NPM_CONFIG_LOGLEVEL=verbose
+ENV CI=false
+
+# Script de inicio con logging extremo
+COPY <<EOF /start-dev-extreme.sh
+#!/bin/sh
+set -x  # Mostrar cada comando ejecutado
+
+echo "🔥 COMPUÓPTICA MODO LOGS EXTREMOS 🔥"
+echo "======================================"
+echo "📅 Fecha: \$(date)"
+echo "🐳 Container: \$(hostname)"
+echo "💾 Memoria: \$(free -h)"
+echo "💽 Disco: \$(df -h /)"
+echo "🔧 Node: \$(node --version)"
+echo "📦 NPM: \$(npm --version)"
+echo "🚀 Vite: \$(npx vite --version)"
+
+# Logs de sistema en background
+echo "📊 Iniciando monitoreo de sistema..."
+(while true; do
+    echo "[\$(date)] CPU: \$(cat /proc/loadavg) | MEM: \$(free -m | grep Mem | awk '{print \$3/\$2 * 100.0}')%" >> /app/logs/system.log
+    sleep 30
+done) &
+
+# Logs de red en background  
+echo "🌐 Monitoreando conexiones de red..."
+(while true; do
+    echo "[\$(date)] Connections: \$(netstat -an | wc -l)" >> /app/logs/network.log
+    sleep 10
+done) &
+
+# Logs de aplicación con máximo detalle
+echo "🎯 Iniciando aplicación con logs extremos..."
+exec npm run dev -- \
+    --host 0.0.0.0 \
+    --port 5173 \
+    --debug \
+    --force \
+    2>&1 | tee -a /app/logs/app.log
+EOF
+
+RUN chmod +x /start-dev-extreme.sh
+
+EXPOSE 5173
+
+# Health check endpoint simple
+COPY <<EOF /health-check.js
+const http = require('http');
+const options = {
+  hostname: 'localhost',
+  port: 5173,
+  path: '/',
+  method: 'GET',
+  timeout: 2000
+};
+
+const req = http.request(options, (res) => {
+  console.log(\`Health check: \${res.statusCode}\`);
+  process.exit(res.statusCode === 200 ? 0 : 1);
+});
+
+req.on('error', (err) => {
+  console.error('Health check failed:', err.message);
+  process.exit(1);
+});
+
+req.on('timeout', () => {
+  console.error('Health check timeout');
+  req.abort();
+  process.exit(1);
+});
+
+req.end();
+EOF
+
+CMD ["/start-dev-extreme.sh"]

@@ -1,0 +1,46 @@
+# Dockerfile SIMPLE para desarrollo directo
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copiar archivos de dependencias
+COPY package*.json ./
+
+# Instalar dependencias + WebSocket para debug
+RUN npm install && npm install ws
+
+# Copiar código fuente
+COPY . .
+
+# Variables de entorno
+ENV NODE_ENV=development
+ENV VITE_HOST=0.0.0.0
+ENV VITE_PORT=5173
+
+# Exponer puertos (Vite + Debug WebSocket)
+EXPOSE 5173 8080
+
+# Script de inicio que ejecuta Vite + Debug Server
+COPY <<EOF /start-with-debug.sh
+#!/bin/sh
+echo "🚀 Iniciando Vite + Debug Server..."
+
+# Iniciar debug server en background
+node debug-server.js &
+DEBUG_PID=\$!
+
+# Iniciar Vite
+npm run dev -- --host 0.0.0.0 --port 5173 &
+VITE_PID=\$!
+
+echo "📡 Debug Server PID: \$DEBUG_PID"
+echo "⚡ Vite Server PID: \$VITE_PID"
+
+# Esperar a que terminen
+wait \$VITE_PID \$DEBUG_PID
+EOF
+
+RUN chmod +x /start-with-debug.sh
+
+# Comando que inicia ambos servidores
+CMD ["/start-with-debug.sh"]

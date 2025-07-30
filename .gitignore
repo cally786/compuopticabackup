@@ -1,0 +1,61 @@
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment variables (secrets)
+.env
+.env.local
+.env.*.local
+.mcp.json
+
+# Docker development files (comentar si NO quieres subirlos)
+# Dockerfile*
+# docker-compose*.yml
+# docker-*.sh
+# .dockerignore*
+docker-compose.override.yml
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Build and cache
+.vite/
+.cache/
+coverage/
+.nyc_output/
+
+# OS generated files
+Thumbs.db
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Testing
+cypress/videos/
+cypress/screenshots/

@@ -1,0 +1,147 @@
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { Toaster } from 'react-hot-toast'
+import { useEffect } from 'react'
+import { Layout } from './components/layout/Layout'
+import { LandingPage } from './pages/Landing/LandingPage'
+import CatalogPage from './pages/CatalogPage'
+import ProductDetailPage from './pages/ProductDetailPage'
+import CartPage from './pages/CartPage'
+import CheckoutPage from './pages/CheckoutPage'
+import OrderConfirmation from './pages/OrderConfirmation'
+import AdminLayout from './pages/Admin/AdminLayout'
+import AdminDashboard from './pages/Admin/AdminDashboard'
+import AdminLogin from './pages/Admin/AdminLogin'
+import ProductManagement from './pages/Admin/ProductManagement'
+import ProductEdit from './pages/Admin/ProductEdit'
+import OrderManagement from './pages/Admin/OrderManagement'
+import AnalyticsDashboard from './pages/Admin/AnalyticsDashboard'
+import InventoryManagement from './pages/Admin/InventoryManagement'
+import EmailManagement from './pages/Admin/EmailManagement'
+import SiigoMonitoring from './pages/Admin/SiigoMonitoring'
+import SiigoProductManagement from './pages/Admin/SiigoProductManagement'
+import CustomerTraceability from './pages/Admin/CustomerTraceability'
+import ImageManagementPage from './pages/Admin/ImageManagementPage'
+import SuggestionsManagementPage from './pages/Admin/SuggestionsManagementPage'
+import AdminDiagnostic from './pages/Admin/AdminDiagnostic'
+import CustomerAccount from './pages/Account/CustomerAccount'
+import PromotionalLanding from './pages/PromotionalLanding'
+import OrderTracking from './pages/OrderTracking'
+import { initializePerformanceOptimization } from './utils/performanceOptimization'
+
+// Global flag to prevent multiple initializations
+let isPerformanceInitialized = false
+
+function App() {
+  // Initialize performance optimization only once globally
+  useEffect(() => {
+    if (!isPerformanceInitialized) {
+      console.log('🚀 Initializing CompuÓptica performance optimization...')
+      
+      try {
+        initializePerformanceOptimization()
+        isPerformanceInitialized = true
+      } catch (error) {
+        console.error('Performance optimization initialization failed:', error)
+      }
+    }
+  }, [])
+
+  return (
+    <Router>
+      <Layout>
+        <Routes>
+          {/* Main Pages */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/catalog" element={<CatalogPage />} />
+          <Route path="/product/:id" element={<ProductDetailPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
+          
+          {/* Promotional Landing Pages */}
+          <Route path="/promo/:brand/:campaign" element={<PromotionalLanding />} />
+          
+          {/* Admin Routes */}
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="products" element={<ProductManagement />} />
+            <Route path="products/:id/edit" element={<ProductEdit />} />
+            <Route path="products/siigo" element={<SiigoProductManagement />} />
+            <Route path="products/categories" element={<div className="min-h-screen flex items-center justify-center"><p>Gestión de Categorías - Próximamente</p></div>} />
+            <Route path="products/brands" element={<div className="min-h-screen flex items-center justify-center"><p>Gestión de Marcas - Próximamente</p></div>} />
+            <Route path="orders" element={<OrderManagement />} />
+            <Route path="orders/:id" element={<div className="min-h-screen flex items-center justify-center"><p>Detalle de Pedido - Próximamente</p></div>} />
+            <Route path="inventory" element={<InventoryManagement />} />
+            <Route path="inventory/alerts" element={<InventoryManagement />} />
+            <Route path="inventory/movements" element={<InventoryManagement />} />
+            <Route path="customers" element={<CustomerTraceability />} />
+            <Route path="customers/traceability" element={<CustomerTraceability />} />
+            <Route path="emails" element={<EmailManagement />} />
+            <Route path="emails/campaigns" element={<EmailManagement />} />
+            <Route path="emails/templates" element={<EmailManagement />} />
+            <Route path="emails/logs" element={<EmailManagement />} />
+            <Route path="analytics" element={<AnalyticsDashboard />} />
+            <Route path="analytics/sales" element={<AnalyticsDashboard />} />
+            <Route path="analytics/products" element={<AnalyticsDashboard />} />
+            <Route path="analytics/customers" element={<AnalyticsDashboard />} />
+            <Route path="analytics/traffic" element={<AnalyticsDashboard />} />
+            <Route path="images" element={<ImageManagementPage />} />
+            <Route path="suggestions" element={<SuggestionsManagementPage />} />
+            <Route path="diagnostic" element={<AdminDiagnostic />} />
+            <Route path="siigo" element={<SiigoMonitoring />} />
+            <Route path="siigo/inventory" element={<SiigoMonitoring />} />
+            <Route path="siigo/sales" element={<SiigoMonitoring />} />
+            <Route path="settings" element={<div className="min-h-screen flex items-center justify-center"><p>Configuración del Sistema - Próximamente</p></div>} />
+          </Route>
+          
+          {/* Customer Account Routes */}
+          <Route path="/account/*" element={<CustomerAccount />} />
+          <Route path="/track-order" element={<OrderTracking />} />
+          <Route path="/track-order/:orderNumber" element={<OrderTracking />} />
+          <Route path="/terms" element={<div className="min-h-screen flex items-center justify-center"><p>Términos y condiciones - Próximamente</p></div>} />
+          <Route path="/privacy" element={<div className="min-h-screen flex items-center justify-center"><p>Política de privacidad - Próximamente</p></div>} />
+          
+          {/* 404 Page */}
+          <Route path="*" element={
+            <div className="min-h-screen flex items-center justify-center">
+              <div className="text-center">
+                <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
+                <p className="text-gray-600 mb-4">Página no encontrada</p>
+                <a href="/" className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                  Volver al inicio
+                </a>
+              </div>
+            </div>
+          } />
+        </Routes>
+      </Layout>
+      
+      {/* Toast Notifications */}
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          duration: 4000,
+          style: {
+            background: '#363636',
+            color: '#fff',
+          },
+          success: {
+            duration: 3000,
+            style: {
+              background: '#10b981',
+            },
+          },
+          error: {
+            duration: 5000,
+            style: {
+              background: '#ef4444',
+            },
+          },
+        }}
+      />
+    </Router>
+  )
+}
+
+export default App

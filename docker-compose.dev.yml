@@ -1,0 +1,60 @@
+# Docker Compose para desarrollo con LOGS EXTREMOS
+version: '3.8'
+
+services:
+  compuoptica-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.simple
+    container_name: compuoptica-dev
+    ports:
+      - "5173:5173"
+      - "8080:8080"  # Puerto para debug WebSocket
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./logs:/app/logs  # Logs persistentes
+    environment:
+      - NODE_ENV=development
+      - VITE_HOST=0.0.0.0
+      - VITE_PORT=5173
+      - DEBUG=*  # Habilitar todos los logs de debug
+      - FORCE_COLOR=1  # Colores en logs
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+        labels: "compuoptica.service=frontend"
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5173/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    labels:
+      - "traefik.enable=true"
+      - "compuoptica.service=frontend"
+      - "compuoptica.environment=development"
+
+  # Contenedor auxiliar para monitoreo de logs
+  log-viewer:
+    image: amir20/dozzle:latest
+    container_name: compuoptica-logs
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "9999:8080"
+    environment:
+      DOZZLE_LEVEL: trace
+      DOZZLE_TAILSIZE: 1000
+    restart: unless-stopped
+    labels:
+      - "compuoptica.service=logs"
+
+volumes:
+  node_modules:
+  logs:

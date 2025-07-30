@@ -1,0 +1,5 @@
+export { ProfileSection } from './ProfileSection'
+export { OrdersSection } from './OrdersSection'
+export { WishlistSection } from './WishlistSection'
+export { AddressSection } from './AddressSection'
+export { SettingsSection } from './SettingsSection'
