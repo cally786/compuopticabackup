@@ -51,22 +51,14 @@ export class ProductCatalogService extends BaseService {
   async getCatalogProducts(
     filters: CatalogFilters = {}
   ): Promise<ServiceResponse<PaginatedResponse<ProductWithRelations>>> {
-    const cacheKey = `catalog_optimized:${JSON.stringify(filters)}`
-    
-    return this.executeQuery(
-      async () => {
-        try {
-          // Use optimized view that excludes variants
-          console.log('📊 Using catalog_products_view for optimized results')
-          return this.getCatalogProductsDirect(filters)
-        } catch (error) {
-          console.error('📊 Catalog view query failed:', error)
-          return { data: null, error }
-        }
-      },
-      cacheKey,
-      2 * 60 * 1000 // 2 minutes client-side cache
-    )
+    // TEMPORARY FIX: Bypass executeQuery to solve infinite loading
+    try {
+      console.log('📊 Using catalog_products_view for optimized results (direct)')
+      return this.getCatalogProductsDirect(filters)
+    } catch (error) {
+      console.error('📊 Catalog view query failed:', error)
+      return { data: null, error: error as Error }
+    }
   }
 
   /**
@@ -293,6 +285,7 @@ export class ProductCatalogService extends BaseService {
       id: item.id,
       slug: item.slug,
       name: item.display_name || item.name,
+      commercial_name: item.display_name || item.name, // Add commercial_name for compatibility
       display_name: item.display_name,
       description: item.description,
       price_cents: item.price_cents,

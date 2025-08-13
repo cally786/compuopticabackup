@@ -185,9 +185,10 @@ export class ImageUploadService extends BaseService {
           image_scope: imageScope,
           color_group: options.colorGroup || null,
           sharing_strategy: options.sharingStrategy || 'none',
-          // 🔐 CONSTRAINT: Only first image can be catalog image (unique constraint per family_id)
-          is_catalog_image: (options.isCatalogImage && index === 0) || false,
-          catalog_priority: (options.isCatalogImage && index === 0) ? 1 : 0,
+          // 🔐 CONSTRAINT: Only first image of first upload should be catalog
+          // Will be verified later to avoid constraint violations
+          is_catalog_image: index === 0, // Only first image in this batch could be catalog
+          catalog_priority: index === 0 ? 1 : 0,
           applies_to_attributes: {}
         }
 
@@ -195,6 +196,26 @@ export class ImageUploadService extends BaseService {
       })
 
       const imageRecords = await Promise.all(uploadPromises)
+
+      // Handle catalog image constraint intelligently
+      if (imageRecords.some(record => record.is_catalog_image)) {
+        // Check if product already has a catalog image
+        const { data: existingCatalogImage } = await this.client
+          .from('product_images')
+          .select('id')
+          .eq('product_id', productId)
+          .eq('is_catalog_image', true)
+          .single()
+
+        if (existingCatalogImage) {
+          // If catalog image exists, don't set new ones as catalog
+          console.log('⚠️ Product already has catalog image, disabling catalog flag for new images')
+          imageRecords.forEach(record => {
+            record.is_catalog_image = false
+            record.catalog_priority = 0
+          })
+        }
+      }
 
       // Insert into database
       const { data: insertedImages, error: insertError } = await this.client

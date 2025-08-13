@@ -608,6 +608,291 @@ export class ProductVariantService extends BaseService {
   }
 
   /**
+   * Update all variants of a parent product with new inherited data
+   */
+  async updateVariantsFromParent(
+    parentId: string, 
+    updateData: {
+      commercial_name?: string
+      name?: string
+      description?: string
+      short_description?: string
+      brand_id?: string
+      category_id?: string
+    }
+  ): Promise<ServiceResponse<number>> {
+    try {
+      console.log('🔄 Updating variants from parent:', { parentId, updateData })
+      
+      // Get all variants of this parent
+      const { data: variants, error: variantsError } = await this.client
+        .from('products')
+        .select('id, commercial_name, name')
+        .eq('variant_parent_id', parentId)
+        .eq('variant_type', 'variant')
+
+      if (variantsError) {
+        console.error('Error fetching variants:', variantsError)
+        return { data: 0, error: variantsError.message }
+      }
+
+      if (!variants || variants.length === 0) {
+        console.log('ℹ️ No variants found to update')
+        return { data: 0, error: null }
+      }
+
+      // Update all variants with inherited data
+      const { error: updateError } = await this.client
+        .from('products')
+        .update(updateData)
+        .eq('variant_parent_id', parentId)
+        .eq('variant_type', 'variant')
+
+      if (updateError) {
+        console.error('Error updating variants:', updateError)
+        return { data: 0, error: updateError.message }
+      }
+
+      console.log(`✅ Updated ${variants.length} variants with parent data:`, updateData)
+      
+      return { data: variants.length, error: null }
+    } catch (error) {
+      console.error('Exception updating variants from parent:', error)
+      return { 
+        data: 0, 
+        error: `Error updating variants from parent: ${error}` 
+      }
+    }
+  }
+
+  /**
+   * Get available images from related products (parent and sibling variants)
+   * that can be shared with the current product
+   */
+  async getSharedImagesForProduct(
+    productId: string
+  ): Promise<ServiceResponse<Array<{
+    id: string
+    url: string
+    alt_text: string
+    display_order: number
+    image_type: string
+    product_id: string
+    product_name: string
+    is_parent: boolean
+  }>>> {
+    try {
+      console.log('🖼️ Getting shared images for product:', productId)
+      
+      // First get the current product to understand its variant relationship
+      const { data: currentProduct, error: productError } = await this.client
+        .from('products')
+        .select('id, name, commercial_name, variant_type, variant_parent_id')
+        .eq('id', productId)
+        .single()
+
+      if (productError || !currentProduct) {
+        return { data: [], error: 'Product not found' }
+      }
+
+      let relatedProductIds: string[] = []
+      
+      if (currentProduct.variant_type === 'parent') {
+        // If it's a parent, get images from all its variants
+        const { data: variants, error: variantsError } = await this.client
+          .from('products')
+          .select('id')
+          .eq('variant_parent_id', productId)
+          .eq('variant_type', 'variant')
+
+        if (!variantsError && variants) {
+          relatedProductIds = variants.map(v => v.id)
+        }
+      } else if (currentProduct.variant_type === 'variant' && currentProduct.variant_parent_id) {
+        // If it's a variant, get images from parent and sibling variants
+        relatedProductIds.push(currentProduct.variant_parent_id)
+        
+        const { data: siblings, error: siblingsError } = await this.client
+          .from('products')
+          .select('id')
+          .eq('variant_parent_id', currentProduct.variant_parent_id)
+          .eq('variant_type', 'variant')
+          .neq('id', productId) // Exclude current product
+
+        if (!siblingsError && siblings) {
+          relatedProductIds.push(...siblings.map(s => s.id))
+        }
+      }
+
+      if (relatedProductIds.length === 0) {
+        console.log('ℹ️ No related products found for image sharing')
+        return { data: [], error: null }
+      }
+
+      // Get images from related products
+      const { data: images, error: imagesError } = await this.client
+        .from('product_images')
+        .select(`
+          id,
+          url,
+          alt_text,
+          display_order,
+          image_type,
+          product_id,
+          products!inner (
+            id,
+            name,
+            commercial_name,
+            variant_type
+          )
+        `)
+        .in('product_id', relatedProductIds)
+        .order('display_order', { ascending: true })
+
+      if (imagesError) {
+        console.error('Error fetching shared images:', imagesError)
+        return { data: [], error: imagesError.message }
+      }
+
+      // Transform the data
+      const sharedImages = (images || []).map((img: any) => ({
+        id: img.id,
+        url: img.url,
+        alt_text: img.alt_text,
+        display_order: img.display_order,
+        image_type: img.image_type,
+        product_id: img.product_id,
+        product_name: img.products.commercial_name || img.products.name,
+        is_parent: img.products.variant_type === 'parent'
+      }))
+
+      console.log(`✅ Found ${sharedImages.length} shared images from ${relatedProductIds.length} related products`)
+      
+      return { data: sharedImages, error: null }
+    } catch (error) {
+      console.error('Exception getting shared images:', error)
+      return { 
+        data: [], 
+        error: `Error getting shared images: ${error}` 
+      }
+    }
+  }
+
+  /**
+   * Copy/associate an existing image to a different product
+   */
+  async copyImageToProduct(
+    imageId: string,
+    targetProductId: string,
+    newDisplayOrder?: number
+  ): Promise<ServiceResponse<any>> {
+    try {
+      console.log('🖼️ Copying image to product:', { imageId, targetProductId, newDisplayOrder })
+      
+      // Get the source image data
+      const { data: sourceImage, error: imageError } = await this.client
+        .from('product_images')
+        .select('*')
+        .eq('id', imageId)
+        .single()
+
+      if (imageError || !sourceImage) {
+        return { data: null, error: 'Source image not found' }
+      }
+
+      // Get the target product max display order
+      const { data: maxOrderResult } = await this.client
+        .from('product_images')
+        .select('display_order')
+        .eq('product_id', targetProductId)
+        .order('display_order', { ascending: false })
+        .limit(1)
+        .single()
+
+      const nextDisplayOrder = newDisplayOrder || ((maxOrderResult?.display_order || 0) + 1)
+
+      // Create new image record for target product
+      const { data: newImage, error: insertError } = await this.client
+        .from('product_images')
+        .insert({
+          product_id: targetProductId,
+          url: sourceImage.url, // Same image URL
+          alt_text: sourceImage.alt_text,
+          display_order: nextDisplayOrder,
+          image_type: sourceImage.image_type,
+          is_primary: false, // New image should not be primary by default
+          is_catalog_image: false, // Will be set based on target product type
+          catalog_priority: 0,
+          thumbnail_url: sourceImage.thumbnail_url,
+          medium_url: sourceImage.medium_url,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+        .select()
+        .single()
+
+      if (insertError) {
+        console.error('Error inserting copied image:', insertError)
+        return { data: null, error: insertError.message }
+      }
+
+      console.log('✅ Successfully copied image to product:', newImage.id)
+      return { data: newImage, error: null }
+    } catch (error) {
+      console.error('Exception copying image:', error)
+      return { 
+        data: null, 
+        error: `Error copying image: ${error}` 
+      }
+    }
+  }
+
+  /**
+   * Remove/disassociate an image from a product (delete the image record, not the actual file)
+   */
+  async removeImageFromProduct(
+    imageId: string,
+    productId: string
+  ): Promise<ServiceResponse<any>> {
+    try {
+      console.log('🗑️ Removing image from product:', { imageId, productId })
+      
+      // Verify the image belongs to the specified product
+      const { data: image, error: imageError } = await this.client
+        .from('product_images')
+        .select('id, product_id, url')
+        .eq('id', imageId)
+        .eq('product_id', productId)
+        .single()
+
+      if (imageError || !image) {
+        return { data: null, error: 'Image not found or does not belong to this product' }
+      }
+
+      // Delete the image record (this disassociates it, doesn't delete the actual file)
+      const { error: deleteError } = await this.client
+        .from('product_images')
+        .delete()
+        .eq('id', imageId)
+        .eq('product_id', productId)
+
+      if (deleteError) {
+        console.error('Error removing image from product:', deleteError)
+        return { data: null, error: deleteError.message }
+      }
+
+      console.log('✅ Successfully removed image from product')
+      return { data: { success: true }, error: null }
+    } catch (error) {
+      console.error('Exception removing image from product:', error)
+      return { 
+        data: null, 
+        error: `Error removing image from product: ${error}` 
+      }
+    }
+  }
+
+  /**
    * Check if product can be safely modified (not locked by variant relationships)
    */
   async canModifyProduct(productId: string): Promise<ServiceResponse<{

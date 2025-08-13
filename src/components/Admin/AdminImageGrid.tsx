@@ -9,6 +9,8 @@ type ProductImage = Tables<'product_images'>
 interface AdminImageGridProps {
   images: ProductImage[]
   onImageDeleted?: (imageId: string) => void
+  onImageDisassociated?: (imageId: string) => void // New callback for shared images
+  sharedImageUrls?: string[] // URLs of images that are shared/associated
   className?: string
   showProductInfo?: boolean
 }
@@ -16,6 +18,8 @@ interface AdminImageGridProps {
 export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
   images,
   onImageDeleted,
+  onImageDisassociated,
+  sharedImageUrls = [],
   className = '',
   showProductInfo = false
 }) => {
@@ -33,8 +37,21 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
     .sort((a, b) => a.display_order - b.display_order)
 
   const handleDeleteImage = async (imageId: string) => {
-    if (!confirm('⚠️ ¿Estás seguro de que quieres ELIMINAR esta imagen permanentemente? Esta acción NO se puede deshacer.')) {
-      return
+    const image = localImages.find(img => img.id === imageId)
+    if (!image) return
+
+    const isSharedImage = sharedImageUrls.includes(image.url)
+    
+    if (isSharedImage) {
+      // Handle shared image disassociation
+      if (!confirm('⚠️ ¿Estás seguro de que quieres DESASOCIAR esta imagen? La imagen seguirá existiendo en el producto original.')) {
+        return
+      }
+    } else {
+      // Handle original image deletion
+      if (!confirm('⚠️ ¿Estás seguro de que quieres ELIMINAR esta imagen permanentemente? Esta acción NO se puede deshacer.')) {
+        return
+      }
     }
 
     // 🚀 OPTIMISTIC UPDATE: Remove image immediately
@@ -42,25 +59,32 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
 
     setDeletingImageId(imageId)
     try {
-      const result = await imageUploadService.deleteImage(imageId)
-      
-      if (result.error) {
-        // 🔄 ROLLBACK: Restore image on error
-        setLocalImages(images) // Reset to original images
-        toast.error(`Error al eliminar imagen: ${result.error.message}`)
-        return
-      }
+      if (isSharedImage) {
+        // Use disassociation callback for shared images
+        onImageDisassociated?.(imageId)
+        toast.success('🔗 Imagen desasociada correctamente')
+      } else {
+        // Use deletion service for original images
+        const result = await imageUploadService.deleteImage(imageId)
+        
+        if (result.error) {
+          // 🔄 ROLLBACK: Restore image on error
+          setLocalImages(images) // Reset to original images
+          toast.error(`Error al eliminar imagen: ${result.error.message}`)
+          return
+        }
 
-      toast.success('🗑️ Imagen eliminada permanentemente')
-      
-      // ✅ SUCCESS: Notify parent component
-      onImageDeleted?.(imageId)
+        toast.success('🗑️ Imagen eliminada permanentemente')
+        
+        // ✅ SUCCESS: Notify parent component
+        onImageDeleted?.(imageId)
+      }
     } catch (error) {
-      console.error('Error deleting image:', error)
+      console.error('Error processing image:', error)
       
       // 🔄 ROLLBACK: Restore image on error
       setLocalImages(images) // Reset to original images
-      toast.error('Error inesperado al eliminar la imagen')
+      toast.error(isSharedImage ? 'Error inesperado al desasociar la imagen' : 'Error inesperado al eliminar la imagen')
     } finally {
       setDeletingImageId(null)
     }
@@ -78,28 +102,35 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
   return (
     <>
       <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 ${className}`}>
-        {sortedImages.map((image, index) => (
-          <div key={image.id} className="relative group">
-            <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden border">
-              <img
-                src={image.thumbnail_url || image.url}
-                alt={image.alt_text || `Imagen ${index + 1}`}
-                className="w-full h-full object-cover"
-              />
-              
-              {/* Badges */}
-              <div className="absolute top-2 left-2 flex flex-col space-y-1">
-                {image.is_primary && (
-                  <span className="bg-green-500 text-white text-xs px-2 py-0.5 rounded">
-                    Principal
-                  </span>
-                )}
-                {image.color_group && (
-                  <span className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
-                    {image.color_group}
-                  </span>
-                )}
-              </div>
+        {sortedImages.map((image, index) => {
+          const isSharedImage = sharedImageUrls.includes(image.url)
+          return (
+            <div key={image.id} className="relative group">
+              <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden border">
+                <img
+                  src={image.thumbnail_url || image.url}
+                  alt={image.alt_text || `Imagen ${index + 1}`}
+                  className="w-full h-full object-cover"
+                />
+                
+                {/* Badges */}
+                <div className="absolute top-2 left-2 flex flex-col space-y-1">
+                  {image.is_primary && (
+                    <span className="bg-green-500 text-white text-xs px-2 py-0.5 rounded">
+                      Principal
+                    </span>
+                  )}
+                  {isSharedImage && (
+                    <span className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded">
+                      🔗 Compartida
+                    </span>
+                  )}
+                  {image.color_group && (
+                    <span className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
+                      {image.color_group}
+                    </span>
+                  )}
+                </div>
 
               {/* Display Order */}
               <div className="absolute bottom-2 right-2 bg-black bg-opacity-75 text-white text-xs px-2 py-0.5 rounded">
@@ -118,12 +149,12 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
                     <EyeIcon className="h-4 w-4" />
                   </button>
                   
-                  {/* Delete Button */}
+                  {/* Delete/Disassociate Button */}
                   <button
                     onClick={() => handleDeleteImage(image.id)}
                     disabled={deletingImageId === image.id}
                     className="p-2 bg-red-600 text-white rounded-full hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    title="Eliminar imagen"
+                    title={isSharedImage ? "Desasociar imagen" : "Eliminar imagen"}
                   >
                     {deletingImageId === image.id ? (
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
@@ -148,7 +179,8 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
               </div>
             </div>
           </div>
-        ))}
+          )
+        })}
       </div>
 
       {/* Preview Modal */}

@@ -8,12 +8,15 @@ import {
   PlusIcon,
   CloudArrowUpIcon,
   LinkIcon,
-  ExclamationTriangleIcon
+  ExclamationTriangleIcon,
+  EyeIcon,
+  RectangleGroupIcon,
+  PencilIcon
 } from '@heroicons/react/24/outline'
 import { productService } from '../../services/ProductService'
 import { productVariantService } from '../../services/ProductVariantService'
 import { imageUploadService } from '../../services/ImageUploadService'
-import { categoryService, brandService } from '../../services'
+import { categoryService, brandService, supabase } from '../../services'
 import type { ProductWithRelations } from '../../services/supabase'
 import type { ProductRow, VariantType } from '../../types/database-products'
 import { generateVariantDescription } from '../../utils/productDisplay'
@@ -31,6 +34,7 @@ import { validateEyewearConstants, validateEyewearData } from '../../utils/array
 import MaterialSelector from '../../components/Admin/MaterialSelector'
 import CreateVariantModal from '../../components/Admin/CreateVariantModal'
 import ProductSelectorModal from '../../components/Admin/ProductSelectorModal'
+import SharedImageSelector from '../../components/Admin/SharedImageSelector'
 
 interface ProductForm {
   technical_name: string
@@ -302,19 +306,18 @@ const ProductEdit: React.FC = () => {
         })
 
         if (result.error) {
+          console.error('Association error:', result.error)
           toast.error(`Error al asociar productos: ${result.error}`)
           return
         }
 
+        console.log('Association successful:', result.data)
         toast.success('Productos asociados exitosamente')
         
         // Close the modal
         setShowProductSelectorModal(false)
         
-        // Update the current product's variant_type to 'parent' if it was standalone
-        if (product.variant_type === 'standalone') {
-          await productService.updateProduct(product.id, { variant_type: 'parent' })
-        }
+        // No need to update product type manually - the service handles it automatically
         
         // Force page reload to ensure all data is fresh from database
         toast.info('Recargando página para mostrar cambios...')
@@ -323,9 +326,100 @@ const ProductEdit: React.FC = () => {
         }, 1500)
       }
     } catch (error) {
-      toast.error('Error al procesar la asociación')
+      console.error('Error processing association:', error)
+      toast.error(`Error al procesar la asociación: ${error?.message || error}`)
     }
   }
+
+  // Handle shared image added
+  const handleSharedImageAdded = async (imageId: string) => {
+    toast.success('Imagen agregada desde variante relacionada')
+    
+    // Refresh product data to show the new image
+    try {
+      const refreshedProduct = await productService.getProductById(id!)
+      if (!refreshedProduct.error && refreshedProduct.data) {
+        setProduct(refreshedProduct.data)
+      }
+    } catch (error) {
+      console.error('Error refreshing product after image add:', error)
+    }
+  }
+
+  // Handle shared image removed
+  const handleSharedImageRemoved = async (imageId: string) => {
+    toast.success('Imagen desasociada correctamente')
+    
+    // Refresh product data to remove the image from the list
+    try {
+      const refreshedProduct = await productService.getProductById(id!)
+      if (!refreshedProduct.error && refreshedProduct.data) {
+        setProduct(refreshedProduct.data)
+      }
+    } catch (error) {
+      console.error('Error refreshing product after image removal:', error)
+    }
+  }
+
+  // Handle image disassociation from AdminImageGrid
+  const handleImageDisassociated = async (imageId: string) => {
+    try {
+      const result = await productVariantService.removeImageFromProduct(imageId, product!.id)
+      
+      if (result.error) {
+        toast.error(`Error al desasociar imagen: ${result.error}`)
+        return
+      }
+      
+      // Refresh product data
+      const refreshedProduct = await productService.getProductById(id!)
+      if (!refreshedProduct.error && refreshedProduct.data) {
+        setProduct(refreshedProduct.data)
+      }
+    } catch (error) {
+      console.error('Error disassociating image:', error)
+      toast.error('Error al desasociar la imagen')
+    }
+  }
+
+  // State for shared image URLs
+  const [sharedImageUrls, setSharedImageUrls] = useState<string[]>([])
+
+  // DISABLED FOR NOW - This was causing infinite loops and performance issues
+  // TODO: Implement shared image detection in a more efficient way
+  /* 
+  // Load shared image URLs when product ID changes
+  useEffect(() => {
+    const loadSharedUrls = async () => {
+      if (!product?.id || !product.product_images) return
+      
+      try {
+        const currentUrls = product.product_images.map(img => img.url)
+        if (currentUrls.length === 0) return
+
+        const sharedUrls: string[] = []
+        
+        for (const url of currentUrls) {
+          const result = await supabase
+            .from('product_images')
+            .select('product_id')
+            .eq('url', url)
+            .neq('product_id', product.id)
+            
+          if (!result.error && result.data && result.data.length > 0) {
+            sharedUrls.push(url)
+          }
+        }
+
+        setSharedImageUrls(sharedUrls)
+      } catch (error) {
+        console.error('Error getting shared image URLs:', error)
+      }
+    }
+    
+    loadSharedUrls()
+  }, [product?.id])
+  */
 
   // Handle variant disassociation
   const handleDisassociateVariant = async (variantId: string) => {
@@ -437,6 +531,53 @@ const ProductEdit: React.FC = () => {
         return
       }
 
+      // 🔄 If this is a parent product and we changed inheritable fields, update variants
+      if (product.variant_type === 'parent' && variants.length > 0) {
+        const hasInheritableChanges = (
+          formData.commercial_name !== product.commercial_name ||
+          formData.description !== product.description ||
+          formData.short_description !== product.short_description ||
+          formData.brand_id !== product.brand_id ||
+          formData.category_id !== product.category_id
+        )
+
+        if (hasInheritableChanges) {
+          console.log('🔄 Parent product updated with inheritable changes, updating variants...')
+          
+          const variantUpdateData: any = {}
+          if (formData.commercial_name !== product.commercial_name) {
+            variantUpdateData.commercial_name = formData.commercial_name
+            variantUpdateData.name = formData.commercial_name
+          }
+          if (formData.description !== product.description) {
+            variantUpdateData.description = formData.description
+          }
+          if (formData.short_description !== product.short_description) {
+            variantUpdateData.short_description = formData.short_description
+          }
+          if (formData.brand_id !== product.brand_id) {
+            variantUpdateData.brand_id = formData.brand_id
+          }
+          if (formData.category_id !== product.category_id) {
+            variantUpdateData.category_id = formData.category_id
+          }
+
+          const variantResult = await productVariantService.updateVariantsFromParent(id, variantUpdateData)
+          
+          if (variantResult.error) {
+            console.warn('⚠️ Error updating variants:', variantResult.error)
+            toast.error(`Producto actualizado, pero error al actualizar ${variants.length} variantes: ${variantResult.error}`)
+          } else if (variantResult.data && variantResult.data > 0) {
+            console.log(`✅ Updated ${variantResult.data} variants with parent changes`)
+            toast.success(`Producto actualizado correctamente. ${variantResult.data} variantes actualizadas automáticamente.`)
+          } else {
+            toast.success('Producto actualizado correctamente')
+          }
+        } else {
+          toast.success('Producto actualizado correctamente')
+        }
+      }
+
       // Process image uploads if there are new images
       if (imageFiles.length > 0) {
         setUploading(true)
@@ -473,7 +614,9 @@ const ProductEdit: React.FC = () => {
         } finally {
           setUploading(false)
         }
-      } else {
+      } else if (product.variant_type !== 'parent' || variants.length === 0) {
+        // Only show general success message if it's not a parent product 
+        // (parent products already show their success message above)
         toast.success('Producto actualizado correctamente')
       }
 
@@ -542,6 +685,19 @@ const ProductEdit: React.FC = () => {
             <p className="text-xs text-gray-500 font-mono">{product.technical_name || product.name}</p>
           </div>
         </div>
+        
+        {/* Admin Navigation Actions */}
+        <div className="flex items-center space-x-3">
+          {/* View All Products */}
+          <Link
+            to="/admin/products"
+            className="inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-md transition-colors"
+            title="Ver todos los productos"
+          >
+            <RectangleGroupIcon className="h-4 w-4 mr-2" />
+            Todos los Productos
+          </Link>
+        </div>
       </div>
 
       {/* Restrictions Notice */}
@@ -557,6 +713,24 @@ const ProductEdit: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Parent Product Inheritance Notice */}
+      {product.variant_type === 'parent' && variants.length > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="flex items-start">
+            <LinkIcon className="h-5 w-5 text-blue-600 mr-2 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-medium text-blue-900 mb-1">
+                Producto Padre con {variants.length} Variante{variants.length === 1 ? '' : 's'}
+              </h3>
+              <p className="text-xs text-blue-800">
+                Los cambios en <strong>nombre comercial, descripción, categoría y marca</strong> se aplicarán automáticamente 
+                a todas las variantes cuando guardes el producto.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1028,8 +1202,8 @@ const ProductEdit: React.FC = () => {
                                       )}
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-4">
-                                    <div className="text-right">
+                                  <div className="flex items-center gap-2">
+                                    <div className="text-right mr-3">
                                       <p className="text-sm font-medium text-gray-900">
                                         ${(variant.price_cents / 100).toLocaleString('es-CO')}
                                       </p>
@@ -1039,11 +1213,20 @@ const ProductEdit: React.FC = () => {
                                     </div>
                                     <button
                                       type="button"
+                                      onClick={() => navigate(`/admin/products/${variant.id}/edit`)}
+                                      className="inline-flex items-center px-2 py-1 text-xs font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-md transition-colors"
+                                      title="Editar variante"
+                                    >
+                                      <PencilIcon className="h-3 w-3 mr-1" />
+                                      Editar
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleDisassociateVariant(variant.id)}
-                                      className="text-red-600 hover:text-red-800 transition-colors"
+                                      className="text-red-600 hover:text-red-800 transition-colors p-1"
                                       title="Desasociar variante"
                                     >
-                                      <XMarkIcon className="h-5 w-5" />
+                                      <XMarkIcon className="h-4 w-4" />
                                     </button>
                                   </div>
                                 </div>
@@ -1226,6 +1409,16 @@ const ProductEdit: React.FC = () => {
                 </div>
               </div>
 
+              {/* Shared Images Selector */}
+              <div className="mt-4">
+                <SharedImageSelector
+                  productId={product.id}
+                  currentImages={product?.product_images?.map(img => ({ id: img.id, url: img.url })) || []}
+                  onImageAdded={handleSharedImageAdded}
+                  onImageRemoved={handleSharedImageRemoved}
+                />
+              </div>
+
               {/* Existing Images */}
               {product?.product_images && product.product_images.length > 0 && (
                 <div className="mt-4">
@@ -1235,10 +1428,12 @@ const ProductEdit: React.FC = () => {
                   <AdminImageGrid
                     images={product.product_images}
                     onImageDeleted={handleImageDeleted}
+                    onImageDisassociated={handleImageDisassociated}
+                    sharedImageUrls={sharedImageUrls}
                     className="mb-2"
                   />
                   <p className="text-xs text-gray-500 mt-2">
-                    🗑️ Pasa el cursor sobre las imágenes para eliminarlas <strong>permanentemente</strong>. Las nuevas imágenes se agregarán.
+                    🗑️ Pasa el cursor sobre las imágenes: <strong>eliminar permanentemente</strong> las originales o <strong>desasociar</strong> las compartidas (🔗). Las nuevas imágenes se agregarán.
                   </p>
                 </div>
               )}
