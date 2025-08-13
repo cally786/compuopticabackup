@@ -43,6 +43,11 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
     enableBulkOperations 
   })
 
+  // Memoized mobile detection for performance - MUST be called before any early returns
+  const isMobile = useMemo(() => {
+    return typeof window !== 'undefined' && window.innerWidth < 768
+  }, [])
+
   // Handle error state
   if (error) {
     return (
@@ -60,11 +65,6 @@ const OrderManagement: React.FC<OrderManagementProps> = ({
       </div>
     )
   }
-
-  // Memoized mobile detection for performance
-  const isMobile = useMemo(() => {
-    return typeof window !== 'undefined' && window.innerWidth < 768
-  }, [])
 
   // Loading state
   if (loading) {

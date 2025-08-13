@@ -73,6 +73,18 @@ export const getPaymentStatusColor = (status: PaymentStatus): string => {
 
 // Calculate order statistics
 export const calculateOrderStats = (orders: AdminOrder[]): OrderStats => {
+  if (!Array.isArray(orders)) {
+    return {
+      total: 0,
+      pending: 0,
+      processing: 0,
+      shipped: 0,
+      delivered: 0,
+      cancelled: 0,
+      refunded: 0,
+    }
+  }
+  
   return {
     total: orders.length,
     pending: orders.filter(o => o.status === 'pending').length,

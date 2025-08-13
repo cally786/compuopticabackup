@@ -18,9 +18,8 @@ export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [isZoomOpen, setIsZoomOpen] = useState(false)
 
-  // Filter and sort images
+  // Sort images (no need to filter by is_active - hard delete removes them)
   const sortedImages = images
-    .filter(img => img.is_active)
     .sort((a, b) => a.display_order - b.display_order)
 
   if (sortedImages.length === 0) {

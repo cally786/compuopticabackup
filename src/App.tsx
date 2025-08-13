@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
 import { Layout } from './components/layout/Layout'
+import { useUserStore } from './stores/userStore'
 import { LandingPage } from './pages/Landing/LandingPage'
 import CatalogPage from './pages/CatalogPage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -23,15 +24,30 @@ import CustomerTraceability from './pages/Admin/CustomerTraceability'
 import ImageManagementPage from './pages/Admin/ImageManagementPage'
 import SuggestionsManagementPage from './pages/Admin/SuggestionsManagementPage'
 import AdminDiagnostic from './pages/Admin/AdminDiagnostic'
+import CategoryManagement from './pages/Admin/CategoryManagement'
+import BrandManagement from './pages/Admin/BrandManagement'
 import CustomerAccount from './pages/Account/CustomerAccount'
 import PromotionalLanding from './pages/PromotionalLanding'
 import OrderTracking from './pages/OrderTracking'
 import { initializePerformanceOptimization } from './utils/performanceOptimization'
 
-// Global flag to prevent multiple initializations
+// Global flags to prevent multiple initializations
 let isPerformanceInitialized = false
+let isUserStoreInitialized = false
 
 function App() {
+  // Get userStore initialize function
+  const { initialize, isInitialized } = useUserStore()
+
+  // Initialize userStore globally - CRITICAL for auth to work
+  useEffect(() => {
+    if (!isUserStoreInitialized && !isInitialized) {
+      console.log('🔐 Initializing user authentication...')
+      initialize()
+      isUserStoreInitialized = true
+    }
+  }, [initialize, isInitialized])
+
   // Initialize performance optimization only once globally
   useEffect(() => {
     if (!isPerformanceInitialized) {
@@ -53,7 +69,7 @@ function App() {
           {/* Main Pages */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/catalog" element={<CatalogPage />} />
-          <Route path="/product/:id" element={<ProductDetailPage />} />
+          <Route path="/producto/:slug" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
@@ -68,8 +84,8 @@ function App() {
             <Route path="products" element={<ProductManagement />} />
             <Route path="products/:id/edit" element={<ProductEdit />} />
             <Route path="products/siigo" element={<SiigoProductManagement />} />
-            <Route path="products/categories" element={<div className="min-h-screen flex items-center justify-center"><p>Gestión de Categorías - Próximamente</p></div>} />
-            <Route path="products/brands" element={<div className="min-h-screen flex items-center justify-center"><p>Gestión de Marcas - Próximamente</p></div>} />
+            <Route path="products/categories" element={<CategoryManagement />} />
+            <Route path="products/brands" element={<BrandManagement />} />
             <Route path="orders" element={<OrderManagement />} />
             <Route path="orders/:id" element={<div className="min-h-screen flex items-center justify-center"><p>Detalle de Pedido - Próximamente</p></div>} />
             <Route path="inventory" element={<InventoryManagement />} />

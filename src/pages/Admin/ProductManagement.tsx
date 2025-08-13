@@ -7,12 +7,13 @@ import {
 } from '@heroicons/react/24/outline'
 import { useProductManagement } from '../../hooks/useProductManagement'
 import ProductFilters from '../../components/Admin/ProductFilters'
-import ProductTable from '../../components/Admin/ProductTable'
+import ProductTableWithVariants from '../../components/Admin/ProductTableWithVariants'
 
 const ProductManagement: React.FC = () => {
   const {
     products,
     allProducts,
+    totalProducts,
     loading,
     error,
     selectedProducts,
@@ -36,7 +37,7 @@ const ProductManagement: React.FC = () => {
   const [showFilters, setShowFilters] = useState(false)
 
   // Calculate pagination data
-  const totalItems = allProducts?.length || 0
+  const totalItems = totalProducts || 0
   const totalPages = Math.ceil(totalItems / itemsPerPage)
 
   // Handle delete product
@@ -97,7 +98,7 @@ const ProductManagement: React.FC = () => {
           className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2"
         >
           <ServerIcon className="h-5 w-5" />
-          Crear en SIIGO
+          Gestión SIIGO
         </Link>
       </div>
 
@@ -110,8 +111,8 @@ const ProductManagement: React.FC = () => {
               🇨🇴 Integración SIIGO Activa
             </h3>
             <p className="text-blue-700 mb-3">
-              Los productos ahora se gestionan desde <strong>SIIGO ERP</strong> como sistema maestro. 
-              Esta lista muestra productos sincronizados desde SIIGO.
+              Los productos se crean únicamente desde <strong>SIIGO ERP</strong>. 
+              Desde aquí solo puedes editar atributos específicos y gestionar el estado de los productos.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -119,7 +120,7 @@ const ProductManagement: React.FC = () => {
                 className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors"
               >
                 <ServerIcon className="h-4 w-4 mr-2" />
-                Crear Producto en SIIGO
+                Ir a SIIGO
               </Link>
               <Link
                 to="/admin/siigo"
@@ -166,13 +167,6 @@ const ProductManagement: React.FC = () => {
                 >
                   {bulkActionLoading ? 'Procesando...' : 'Desactivar'}
                 </button>
-                <button
-                  onClick={() => handleBulkAction('delete')}
-                  disabled={bulkActionLoading}
-                  className="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {bulkActionLoading ? 'Procesando...' : 'Eliminar'}
-                </button>
               </div>
             </div>
             <button
@@ -186,7 +180,7 @@ const ProductManagement: React.FC = () => {
       )}
 
       {/* Products Table */}
-      <ProductTable
+      <ProductTableWithVariants
         products={products}
         selectedProducts={selectedProducts}
         sortConfig={sortConfig}

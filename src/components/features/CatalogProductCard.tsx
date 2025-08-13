@@ -46,7 +46,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = memo(({
   const navigate = useNavigate()
 
   const handleProductClick = () => {
-    navigate(`/product/${product.id}`)
+    navigate(`/producto/${product.slug}`)
   }
 
   const handleAddToCartClick = (e: React.MouseEvent) => {
@@ -56,7 +56,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = memo(({
 
   const handleViewDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-    navigate(`/product/${product.id}`)
+    navigate(`/producto/${product.slug}`)
   }
 
   return (

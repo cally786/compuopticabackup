@@ -28,6 +28,7 @@ export const CartItem: React.FC<CartItemProps> = ({
   const { updateQuantity, removeItem } = useCartStore()
 
   const product = item.product
+  // 🔍 Get first image (with hard delete, all images in DB are active)
   const primaryImage = product.product_images?.[0]
 
   // Sync quantity with store

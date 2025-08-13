@@ -20,6 +20,11 @@ export { analyticsService, AnalyticsService } from './AnalyticsService'
 export { customerTraceabilityService } from './CustomerTraceabilityService'
 export { dashboardService, DashboardService } from './DashboardService'
 export { emailService } from './emailService'
+export { emailCampaignService, EmailCampaignService } from './EmailCampaignService'
+export { inventoryService, InventoryService } from './InventoryService'
+export { businessAnalyticsService, BusinessAnalyticsService } from './BusinessAnalyticsService'
+export { categoryService, CategoryService } from './CategoryService'
+export { brandService, BrandService } from './BrandService'
 
 // Modular Product Services
 export {
@@ -92,3 +97,8 @@ export type {
   ProductAlert,
   TopProduct
 } from './DashboardService'
+
+export type {
+  CreateMovementData,
+  UpdateStockData
+} from './InventoryService'

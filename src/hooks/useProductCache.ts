@@ -18,15 +18,18 @@ interface ProductCacheResult {
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 const productCache = new Map<string, CacheEntry>()
 
-export const useProductCache = (productId: string | undefined): ProductCacheResult => {
+export const useProductCache = (
+  identifier: string | undefined, 
+  searchBy: 'id' | 'slug' = 'id'
+): ProductCacheResult => {
   const [product, setProduct] = useState<ProductWithRelations | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const abortControllerRef = useRef<AbortController>()
 
   const fetchProduct = async () => {
-    if (!productId) {
-      setError('ID de producto no encontrado')
+    if (!identifier) {
+      setError(searchBy === 'id' ? 'ID de producto no encontrado' : 'Slug de producto no encontrado')
       setLoading(false)
       return
     }
@@ -40,19 +43,20 @@ export const useProductCache = (productId: string | undefined): ProductCacheResu
       abortControllerRef.current = new AbortController()
 
       // Check cache first
-      const cachedEntry = productCache.get(productId)
+      const cacheKey = `${searchBy}:${identifier}`
+      const cachedEntry = productCache.get(cacheKey)
       const now = Date.now()
 
       if (cachedEntry && (now - cachedEntry.timestamp < CACHE_TTL)) {
-        console.log(`🚀 ULTRATHINK: Cache hit for product ${productId}`)
+        console.log(`🚀 ULTRATHINK: Cache hit for product ${identifier} (${searchBy})`)
         setProduct(cachedEntry.data)
         setLoading(false)
         return
       }
 
       // Fetch from service
-      console.log(`📡 ULTRATHINK: Fetching product ${productId} from server`)
-      const result = await productService.getProduct(productId)
+      console.log(`📡 ULTRATHINK: Fetching product ${identifier} (${searchBy}) from server`)
+      const result = await productService.getProduct(identifier, searchBy === 'slug')
 
       if (abortControllerRef.current?.signal.aborted) {
         return // Request was cancelled
@@ -67,7 +71,7 @@ export const useProductCache = (productId: string | undefined): ProductCacheResu
       const productData = result.data
 
       // Cache the result
-      productCache.set(productId, {
+      productCache.set(cacheKey, {
         data: productData,
         timestamp: now
       })
@@ -100,7 +104,7 @@ export const useProductCache = (productId: string | undefined): ProductCacheResu
     return () => {
       abortControllerRef.current?.abort()
     }
-  }, [productId])
+  }, [identifier, searchBy])
 
   return {
     product,

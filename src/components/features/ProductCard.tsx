@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { HeartIcon, ShoppingCartIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid'
 import { useCartStore } from '../../stores'
+import { formatPrice, calculateDiscountPercentage } from '../../utils/formatters'
 import type { ProductWithRelations } from '../../services'
 
 interface ProductCardProps {
@@ -11,7 +12,7 @@ interface ProductCardProps {
   className?: string
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ 
+export const ProductCard = React.memo<ProductCardProps>(({ 
   product, 
   showQuickView = true,
   className = ''
@@ -23,55 +24,69 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const { addItem, isLoading } = useCartStore()
 
-  const primaryImage = product.product_images.find(img => img.image_type === 'primary') 
-    || product.product_images[0]
-  const hoverImage = product.product_images.find(img => img.image_type === 'hover') 
-    || product.product_images[1]
+  // Memoize expensive calculations to prevent re-computation on every render
+  const { primaryImage, hoverImage, priceInfo, stockInfo } = useMemo(() => {
+    // 🗑️ With hard delete, all images in DB are active
+    const images = product.product_images
+    
+    const primaryImg = images.find(img => img.image_type === 'primary') 
+      || images[0]
+    const hoverImg = images.find(img => img.image_type === 'hover') 
+      || images[1]
 
-  const currentPrice = product.sale_price_cents || product.price_cents
-  const originalPrice = product.sale_price_cents ? product.price_cents : null
-  const discountPercentage = originalPrice 
-    ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100)
-    : 0
+    const currentPrice = product.sale_price_cents || product.price_cents
+    const originalPrice = product.sale_price_cents ? product.price_cents : null
+    const discountPercentage = originalPrice 
+      ? calculateDiscountPercentage(originalPrice, currentPrice)
+      : 0
 
-  const isOutOfStock = product.track_inventory && (product.stock_quantity || 0) <= 0
-  const isLowStock = product.track_inventory && 
-    product.stock_quantity !== null && 
-    product.stock_quantity <= (product.low_stock_threshold || 5)
+    const isOutOfStock = product.track_inventory && (product.stock_quantity || 0) <= 0
+    const isLowStock = product.track_inventory && 
+      product.stock_quantity !== null && 
+      product.stock_quantity <= (product.low_stock_threshold || 5)
 
-  const handleAddToCart = async (e: React.MouseEvent) => {
+    return {
+      primaryImage: primaryImg,
+      hoverImage: hoverImg,
+      priceInfo: {
+        current: currentPrice,
+        original: originalPrice,
+        discountPercentage
+      },
+      stockInfo: {
+        isOutOfStock,
+        isLowStock
+      }
+    }
+  }, [product])
+
+  const handleAddToCart = useCallback(async (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     
-    if (isOutOfStock) return
+    if (stockInfo.isOutOfStock) return
     
     await addItem(product, 1)
-  }
+  }, [stockInfo.isOutOfStock, addItem, product])
 
-  const handleWishlistToggle = (e: React.MouseEvent) => {
+  const handleWishlistToggle = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     
     setIsWishlisted(!isWishlisted)
     // TODO: Integrate with wishlist service when implemented
-  }
+  }, [isWishlisted])
 
-  const handleQuickView = (e: React.MouseEvent) => {
+  const handleQuickView = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     
     // TODO: Implement quick view modal
-    console.log('Quick view:', product.slug)
-  }
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Quick view:', product.slug)
+    }
+  }, [product.slug])
 
-  const formatPrice = (cents: number) => {
-    return new Intl.NumberFormat('es-CO', {
-      style: 'currency',
-      currency: 'COP',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(cents / 100)
-  }
 
   return (
     <div 
@@ -134,17 +149,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 Nuevo
               </span>
             )}
-            {discountPercentage > 0 && (
+            {priceInfo.discountPercentage > 0 && (
               <span className="px-2 py-1 bg-red-500 text-white text-xs font-medium rounded">
-                -{discountPercentage}%
+                -{priceInfo.discountPercentage}%
               </span>
             )}
-            {isLowStock && !isOutOfStock && (
+            {stockInfo.isLowStock && !stockInfo.isOutOfStock && (
               <span className="px-2 py-1 bg-yellow-500 text-white text-xs font-medium rounded">
                 Últimas unidades
               </span>
             )}
-            {isOutOfStock && (
+            {stockInfo.isOutOfStock && (
               <span className="px-2 py-1 bg-gray-500 text-white text-xs font-medium rounded">
                 Agotado
               </span>
@@ -182,11 +197,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             <button
               onClick={handleAddToCart}
-              disabled={isOutOfStock || isLoading}
+              disabled={stockInfo.isOutOfStock || isLoading}
               className={`
                 w-full py-2 px-4 rounded-md font-medium text-sm transition-colors
                 flex items-center justify-center gap-2
-                ${isOutOfStock 
+                ${stockInfo.isOutOfStock 
                   ? 'bg-gray-400 text-gray-600 cursor-not-allowed' 
                   : 'bg-blue-600 text-white hover:bg-blue-700'
                 }
@@ -197,7 +212,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               ) : (
                 <ShoppingCartIcon className="w-4 h-4" />
               )}
-              {isOutOfStock ? 'Agotado' : 'Agregar al carrito'}
+              {stockInfo.isOutOfStock ? 'Agotado' : 'Agregar al carrito'}
             </button>
           </div>
         </div>
@@ -227,11 +242,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* Price */}
           <div className="flex items-center gap-2">
             <span className="text-lg font-bold text-gray-900">
-              {formatPrice(currentPrice)}
+              {formatPrice(priceInfo.current)}
             </span>
-            {originalPrice && (
+            {priceInfo.original && (
               <span className="text-sm text-gray-500 line-through">
-                {formatPrice(originalPrice)}
+                {formatPrice(priceInfo.original)}
               </span>
             )}
           </div>
@@ -251,9 +266,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* Stock indicator */}
           {product.track_inventory && product.stock_quantity !== null && (
             <div className="mt-2">
-              {isOutOfStock ? (
+              {stockInfo.isOutOfStock ? (
                 <span className="text-xs text-red-600">Sin stock</span>
-              ) : isLowStock ? (
+              ) : stockInfo.isLowStock ? (
                 <span className="text-xs text-yellow-600">
                   Solo {product.stock_quantity} disponibles
                 </span>
@@ -266,4 +281,4 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </Link>
     </div>
   )
-}
+})

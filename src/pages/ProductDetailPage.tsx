@@ -2,7 +2,10 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-hot-toast'
 import { useProductCache } from '../hooks/useProductCache'
+import { useProductImageGallery } from '../hooks/useProductImageGallery'
+import { productVariantService } from '../services/ProductVariantService'
 import LazyImage from '../components/ui/LazyImage'
+import type { ProductWithRelations } from '../services/supabase'
 import {
   HeartIcon,
   ShareIcon,
@@ -18,33 +21,203 @@ import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid'
 // ✅ ULTRATHINK: Real product loading from database - no more mock data!
 
 const ProductDetailPage: React.FC = () => {
-  const { id } = useParams()
+  const { slug } = useParams()
   const navigate = useNavigate()
   
-  // ✅ ULTRATHINK: Optimized product loading with cache
-  const { product, loading, error } = useProductCache(id)
+  // ✅ ULTRATHINK: Optimized product loading with cache using slug
+  const { product, loading, error } = useProductCache(slug, 'slug')
   
   // UI state
-  const [selectedImage, setSelectedImage] = useState(0)
   const [selectedFrameColor, setSelectedFrameColor] = useState('')
   const [selectedLens, setSelectedLens] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [isFavorite, setIsFavorite] = useState(false)
 
+  // Variants state
+  const [variants, setVariants] = useState<ProductWithRelations[]>([])
+  const [selectedVariant, setSelectedVariant] = useState<ProductWithRelations | null>(null)
+  const [selectedColor, setSelectedColor] = useState<string>('')
+  const [selectedSize, setSelectedSize] = useState<string>('')
+  const [loadingVariants, setLoadingVariants] = useState(false)
+
+  // ✨ NEW: Combined image gallery hook
+  const {
+    allImages,
+    currentImageIndex,
+    currentImage,
+    autoSelectedVariant,
+    nextImage,
+    prevImage,
+    goToImage,
+    isLoading: imagesLoading
+  } = useProductImageGallery(product)
+
+  // Load variants if product is parent type
+  const loadVariants = useCallback(async () => {
+    if (!product || product.variant_type !== 'parent') return
+    
+    setLoadingVariants(true)
+    try {
+      const result = await productVariantService.getVariantsByParent(product.id)
+      if (!result.error && result.data) {
+        setVariants(result.data)
+        // Show parent product by default with its attributes selected
+        setSelectedVariant(null)
+        setSelectedColor(product.variant_attributes?.color || '')
+        setSelectedSize(product.variant_attributes?.size || '')
+      }
+    } catch (error) {
+      console.error('Error loading variants:', error)
+    } finally {
+      setLoadingVariants(false)
+    }
+  }, [product])
+
   // ✅ ULTRATHINK: Initialize UI state when product loads
   useEffect(() => {
     if (product) {
-      // Initialize UI state with product data
-      if (product.product_images && product.product_images.length > 0) {
-        setSelectedImage(0)
-      }
-      
       // Set default selections (if available in specifications or database)
       setSelectedFrameColor('')
       setSelectedLens('')
       setIsFavorite(false) // TODO: Load from user favorites
+      
+      // Load variants if this is a parent product
+      loadVariants()
     }
-  }, [product])
+  }, [product, loadVariants])
+
+  // ✨ NEW: Auto-sync variant selection based on image gallery
+  useEffect(() => {
+    if (autoSelectedVariant) {
+      setSelectedVariant(autoSelectedVariant)
+      // Update color/size based on auto-selected variant
+      if (autoSelectedVariant.variant_attributes) {
+        setSelectedColor(autoSelectedVariant.variant_attributes.color || '')
+        setSelectedSize(autoSelectedVariant.variant_attributes.size || '')
+      }
+    } else if (product && currentImage?.source_type === 'parent') {
+      // Showing parent product
+      setSelectedVariant(null)
+      if (product.variant_attributes) {
+        setSelectedColor(product.variant_attributes.color || '')
+        setSelectedSize(product.variant_attributes.size || '')
+      }
+    }
+  }, [autoSelectedVariant, currentImage, product])
+
+  // Handle variant selection based on color and size
+  const handleVariantChange = useCallback((newColor?: string, newSize?: string) => {
+    console.log('🔄 Handling variant change:', { newColor, newSize, currentColor: selectedColor, currentSize: selectedSize })
+    
+    const colorToUse = newColor !== undefined ? newColor : selectedColor
+    const sizeToUse = newSize !== undefined ? newSize : selectedSize
+    
+    // First check if parent product matches the selection
+    const parentColor = product?.variant_attributes?.color || ''
+    const parentSize = product?.variant_attributes?.size || ''
+    
+    console.log('👨‍👩‍👧‍👦 Parent attributes:', { parentColor, parentSize })
+    console.log('🎯 Selection to match:', { colorToUse, sizeToUse })
+    
+    const parentColorMatch = !colorToUse || parentColor === colorToUse
+    const parentSizeMatch = !sizeToUse || parentSize === sizeToUse
+    
+    console.log('🔍 Parent matching:', { parentColorMatch, parentSizeMatch })
+    
+    if (parentColorMatch && parentSizeMatch) {
+      // Selection matches parent, show parent product
+      console.log('✅ Showing parent product')
+      setSelectedVariant(null)
+      setSelectedImage(0)
+      // Update selected values to show what's selected
+      if (newColor !== undefined) setSelectedColor(newColor)
+      if (newSize !== undefined) setSelectedSize(newSize)
+      return
+    }
+    
+    // Find matching variant
+    const matchingVariant = variants.find(variant => {
+      const variantColor = variant.variant_attributes?.color || ''
+      const variantSize = variant.variant_attributes?.size || ''
+      
+      const colorMatch = !colorToUse || variantColor === colorToUse
+      const sizeMatch = !sizeToUse || variantSize === sizeToUse
+      
+      console.log('🔍 Checking variant:', { 
+        variantName: variant.name, 
+        variantColor, 
+        variantSize, 
+        colorMatch, 
+        sizeMatch 
+      })
+      
+      return colorMatch && sizeMatch
+    })
+    
+    if (matchingVariant) {
+      console.log('✅ Found matching variant:', matchingVariant.name)
+      setSelectedVariant(matchingVariant)
+      // Reset image selection when variant changes
+      setSelectedImage(0)
+    } else {
+      console.log('❌ No matching variant found, staying with parent')
+      // No matching variant found, stay with parent
+      setSelectedVariant(null)
+    }
+    
+    // Update selected values
+    if (newColor !== undefined) setSelectedColor(newColor)
+    if (newSize !== undefined) setSelectedSize(newSize)
+  }, [variants, selectedColor, selectedSize, product])
+
+  // Get available colors and sizes from variants + parent
+  const variantOptions = useMemo(() => {
+    if (!product) return { colors: [], sizes: [] }
+    
+    const colors = new Set<string>()
+    const sizes = new Set<string>()
+    
+    // Debug log
+    console.log('🎨 Building variant options:', {
+      productName: product.display_name || product.name,
+      parentAttributes: product.variant_attributes,
+      variantCount: variants.length,
+      variants: variants.map(v => ({ name: v.name, attributes: v.variant_attributes }))
+    })
+    
+    // Add parent product attributes as the main option
+    if (product.variant_attributes?.color) {
+      colors.add(product.variant_attributes.color)
+      console.log('➕ Added parent color:', product.variant_attributes.color)
+    }
+    if (product.variant_attributes?.size) {
+      sizes.add(product.variant_attributes.size)
+      console.log('➕ Added parent size:', product.variant_attributes.size)
+    }
+    
+    // Add variant attributes
+    variants.forEach(variant => {
+      if (variant.variant_attributes?.color) {
+        colors.add(variant.variant_attributes.color)
+        console.log('➕ Added variant color:', variant.variant_attributes.color)
+      }
+      if (variant.variant_attributes?.size) {
+        sizes.add(variant.variant_attributes.size)
+        console.log('➕ Added variant size:', variant.variant_attributes.size)
+      }
+    })
+    
+    const result = {
+      colors: Array.from(colors),
+      sizes: Array.from(sizes)
+    }
+    
+    console.log('🎯 Final variant options:', result)
+    return result
+  }, [product, variants])
+
+  // Get the current product to display (variant or parent)
+  const displayProduct = selectedVariant || product
 
   // Show toast for errors
   useEffect(() => {
@@ -73,16 +246,7 @@ const ProductDetailPage: React.FC = () => {
     return (price: number) => formatter.format(price)
   }, [])
 
-  // ✅ ULTRATHINK: Memoized navigation functions
-  const nextImage = useCallback(() => {
-    if (!product?.product_images?.length) return
-    setSelectedImage((prev) => (prev + 1) % product.product_images.length)
-  }, [product?.product_images?.length])
-
-  const prevImage = useCallback(() => {
-    if (!product?.product_images?.length) return
-    setSelectedImage((prev) => (prev - 1 + product.product_images.length) % product.product_images.length)
-  }, [product?.product_images?.length])
+  // ✅ ULTRATHINK: Navigation functions now come from useProductImageGallery hook
 
   // ✅ ULTRATHINK: Loading and Error states
   if (loading) {
@@ -128,21 +292,32 @@ const ProductDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
           {/* Product Images */}
           <div className="space-y-4">
-            {/* Main Image - Optimized with LazyImage */}
+            {/* ✨ NEW: Combined Image Gallery - Shows ALL images from parent + variants */}
             <div className="relative aspect-square bg-white rounded-lg overflow-hidden shadow-sm">
-              {product.product_images && product.product_images.length > 0 ? (
+              {currentImage ? (
                 <>
                   <LazyImage
-                    src={product.product_images[selectedImage]?.url || '/api/placeholder/600/600'}
-                    alt={product.product_images[selectedImage]?.alt_text || product.display_name || product.name}
+                    src={currentImage.url || '/api/placeholder/600/600'}
+                    alt={currentImage.alt_text}
                     className="w-full h-full"
                     placeholder="/api/placeholder/600/600"
                     responsive="productMain"
                     aspectRatio="square"
                   />
                   
+                  {/* Source indicator */}
+                  <div className="absolute top-4 right-4">
+                    <div className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      currentImage.source_type === 'parent' 
+                        ? 'bg-gray-900 bg-opacity-70 text-white' 
+                        : 'bg-blue-600 bg-opacity-90 text-white'
+                    }`}>
+                      {currentImage.source_type === 'parent' ? 'Principal' : 'Variante'}
+                    </div>
+                  </div>
+                  
                   {/* Navigation Arrows - only show if multiple images */}
-                  {product.product_images.length > 1 && (
+                  {allImages.length > 1 && (
                     <>
                       <button
                         onClick={prevImage}
@@ -160,7 +335,7 @@ const ProductDetailPage: React.FC = () => {
                       {/* Image Counter */}
                       <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2">
                         <div className="bg-black bg-opacity-60 text-white px-3 py-1 rounded-full text-sm">
-                          {selectedImage + 1} / {product.product_images.length}
+                          {currentImageIndex + 1} / {allImages.length}
                         </div>
                       </div>
                     </>
@@ -173,29 +348,33 @@ const ProductDetailPage: React.FC = () => {
               )}
             </div>
 
-            {/* Thumbnail Images */}
-            {product.product_images && product.product_images.length > 1 && (
-              <div className="flex gap-2">
-                {product.product_images.map((image, index) => (
+            {/* ✨ NEW: All Thumbnail Images - Parent + Variants */}
+            {allImages.length > 1 && (
+              <div className="flex gap-2 flex-wrap">
+                {allImages.map((image, index) => (
                   <button
-                    key={index}
-                    onClick={() => setSelectedImage(index)}
-                    className={`w-20 h-20 rounded-lg overflow-hidden border-2 transition-all ${
-                    selectedImage === index 
-                      ? 'border-blue-600 ring-2 ring-blue-200' 
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <LazyImage
-                    src={image.url || '/api/placeholder/100/100'}
-                    alt={image.alt_text || `${product.display_name || product.name} ${index + 1}`}
-                    className="w-full h-full"
-                    placeholder="/api/placeholder/100/100"
-                    responsive="productThumbnail"
-                    aspectRatio="square"
-                  />
-                </button>
-              ))}
+                    key={image.id}
+                    onClick={() => goToImage(index)}
+                    className={`w-20 h-20 rounded-lg overflow-hidden border-2 transition-all relative ${
+                      currentImageIndex === index 
+                        ? 'border-blue-600 ring-2 ring-blue-200' 
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <LazyImage
+                      src={image.url || '/api/placeholder/100/100'}
+                      alt={image.alt_text}
+                      className="w-full h-full"
+                      placeholder="/api/placeholder/100/100"
+                      responsive="productThumbnail"
+                      aspectRatio="square"
+                    />
+                    {/* Source indicator on thumbnail */}
+                    <div className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                      image.source_type === 'parent' ? 'bg-gray-600' : 'bg-blue-600'
+                    }`}></div>
+                  </button>
+                ))}
               </div>
             )}
           </div>
@@ -253,21 +432,21 @@ const ProductDetailPage: React.FC = () => {
 
               {/* Price */}
               <div className="flex items-center gap-3 mb-6">
-                {product.sale_price_cents ? (
+                {displayProduct?.sale_price_cents ? (
                   <>
                     <span className="text-3xl font-bold text-green-600">
-                      {formatPrice(product.sale_price_cents / 100)}
+                      {formatPrice(displayProduct.sale_price_cents / 100)}
                     </span>
                     <span className="text-lg text-gray-500 line-through">
-                      {formatPrice(product.price_cents / 100)}
+                      {formatPrice(displayProduct.price_cents / 100)}
                     </span>
                     <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-sm font-semibold">
-                      {Math.round(((product.price_cents - product.sale_price_cents) / product.price_cents) * 100)}% OFF
+                      {Math.round(((displayProduct.price_cents - displayProduct.sale_price_cents) / displayProduct.price_cents) * 100)}% OFF
                     </span>
                   </>
                 ) : (
                   <span className="text-3xl font-bold text-gray-900">
-                    {formatPrice(product.price_cents / 100)}
+                    {formatPrice((displayProduct?.price_cents || 0) / 100)}
                   </span>
                 )}
               </div>
@@ -306,15 +485,15 @@ const ProductDetailPage: React.FC = () => {
                 Disponibilidad
               </h3>
               <div className="flex items-center gap-3">
-                {product.track_inventory ? (
-                  product.stock_quantity && product.stock_quantity > 0 ? (
+                {displayProduct?.track_inventory ? (
+                  displayProduct.stock_quantity && displayProduct.stock_quantity > 0 ? (
                     <>
                       <div className="flex items-center text-green-600">
                         <div className="w-3 h-3 bg-green-500 rounded-full mr-2"></div>
                         <span className="font-medium">En stock</span>
                       </div>
                       <span className="text-gray-600">
-                        ({product.stock_quantity} unidades disponibles)
+                        ({displayProduct.stock_quantity} unidades disponibles)
                       </span>
                     </>
                   ) : (
@@ -349,16 +528,16 @@ const ProductDetailPage: React.FC = () => {
                     {quantity}
                   </span>
                   <button
-                    onClick={() => setQuantity(Math.min(product.stock_quantity || 999, quantity + 1))}
+                    onClick={() => setQuantity(Math.min(displayProduct?.stock_quantity || 999, quantity + 1))}
                     className="px-3 py-2 hover:bg-gray-100 transition-colors"
-                    disabled={!product.track_inventory || (product.stock_quantity && product.stock_quantity <= 0)}
+                    disabled={!displayProduct?.track_inventory || (displayProduct?.stock_quantity && displayProduct.stock_quantity <= 0)}
                   >
                     +
                   </button>
                 </div>
-                {product.track_inventory && product.stock_quantity && (
+                {displayProduct?.track_inventory && displayProduct.stock_quantity && (
                   <span className="text-sm text-gray-600">
-                    {product.stock_quantity} disponibles
+                    {displayProduct.stock_quantity} disponibles
                   </span>
                 )}
               </div>
@@ -366,17 +545,18 @@ const ProductDetailPage: React.FC = () => {
               <div className="flex gap-4">
                 <button 
                   className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white py-3 px-6 rounded-lg font-semibold transition-colors"
-                  disabled={product.track_inventory && product.stock_quantity === 0}
+                  disabled={displayProduct?.track_inventory && displayProduct.stock_quantity === 0}
                   onClick={() => {
                     // TODO: Implement add to cart functionality
-                    toast.success(`${quantity} x ${product.display_name || product.name} agregado al carrito`)
+                    const productName = displayProduct?.display_name || displayProduct?.name || 'Producto'
+                    toast.success(`${quantity} x ${productName} agregado al carrito`)
                   }}
                 >
-                  {product.track_inventory && product.stock_quantity === 0 ? 'Agotado' : 'Agregar al Carrito'}
+                  {displayProduct?.track_inventory && displayProduct.stock_quantity === 0 ? 'Agotado' : 'Agregar al Carrito'}
                 </button>
                 <button 
                   className="bg-gray-100 hover:bg-gray-200 disabled:bg-gray-300 disabled:cursor-not-allowed text-gray-700 py-3 px-6 rounded-lg font-semibold transition-colors"
-                  disabled={product.track_inventory && product.stock_quantity === 0}
+                  disabled={displayProduct?.track_inventory && displayProduct.stock_quantity === 0}
                   onClick={() => {
                     // TODO: Implement buy now functionality
                     toast.success('Redirigiendo a checkout...')
@@ -455,24 +635,97 @@ const ProductDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* TODO ULTRATHINK: Aquí deberían ir las opciones de variantes (colores, tallas, etc) */}
-        <div className="mt-8 bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-xl font-semibold text-gray-900 mb-6">
-            🎨 Opciones de Variantes
-          </h3>
-          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-center">
-            <div className="text-purple-600 mb-2">
-              <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v1m0 0h10a2 2 0 012 2v2a1 1 0 11-2 0V8a2 2 0 00-2-2H9m12 0v8a2 2 0 11-2 0v-6H9m0 0v10a2 2 0 11-2 0V9a2 2 0 012-2h2m-6 9a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012 2v2a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h2z" />
-              </svg>
+        {/* Variant Selection - Only show for parent products with variants */}
+        {product.variant_type === 'parent' && variants.length > 0 && (
+          <div className="mt-8 bg-white rounded-lg shadow-sm p-6">
+            <h3 className="text-xl font-semibold text-gray-900 mb-6">
+              Opciones de Variantes
+            </h3>
+            
+            <div className="space-y-6">
+              {/* Color Selection */}
+              {variantOptions.colors.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                    Color
+                  </label>
+                  <div className="flex flex-wrap gap-3">
+                    {variantOptions.colors.map((color) => (
+                      <button
+                        key={color}
+                        onClick={() => handleVariantChange(color, undefined)}
+                        className={`px-4 py-2 rounded-lg border-2 transition-all font-medium ${
+                          selectedColor === color
+                            ? 'border-blue-600 bg-blue-50 text-blue-700'
+                            : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
+                        }`}
+                      >
+                        {color}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Size Selection */}
+              {variantOptions.sizes.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                    Talla
+                  </label>
+                  <div className="flex flex-wrap gap-3">
+                    {variantOptions.sizes.map((size) => (
+                      <button
+                        key={size}
+                        onClick={() => handleVariantChange(undefined, size)}
+                        className={`px-4 py-2 rounded-lg border-2 transition-all font-medium ${
+                          selectedSize === size
+                            ? 'border-blue-600 bg-blue-50 text-blue-700'
+                            : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Selected Product Info */}
+              {(selectedVariant || (selectedColor || selectedSize)) && (
+                <div className={`${selectedVariant ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'} border rounded-lg p-4`}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className={`w-2 h-2 rounded-full ${selectedVariant ? 'bg-blue-600' : 'bg-gray-600'}`}></div>
+                    <span className={`text-sm font-medium ${selectedVariant ? 'text-blue-800' : 'text-gray-800'}`}>
+                      {selectedVariant ? 'Variante Seleccionada' : 'Producto Principal'}
+                    </span>
+                  </div>
+                  <div className={`text-sm ${selectedVariant ? 'text-blue-700' : 'text-gray-700'}`}>
+                    {selectedVariant ? (selectedVariant.commercial_name || selectedVariant.display_name || selectedVariant.name) : (product.commercial_name || product.display_name || product.name)}
+                    {selectedColor && ` • Color: ${selectedColor}`}
+                    {selectedSize && ` • Talla: ${selectedSize}`}
+                  </div>
+                  {displayProduct?.stock_quantity !== undefined && (
+                    <div className={`text-sm mt-1 ${selectedVariant ? 'text-blue-600' : 'text-gray-600'}`}>
+                      {displayProduct.track_inventory 
+                        ? `Stock: ${displayProduct.stock_quantity} unidades`
+                        : 'Disponible por encargo'
+                      }
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Loading indicator while variants load */}
+              {loadingVariants && (
+                <div className="flex items-center gap-2 text-gray-600">
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                  <span className="text-sm">Cargando variantes...</span>
+                </div>
+              )}
             </div>
-            <p className="text-purple-800 font-medium mb-1">Aquí deberían ir las opciones de variantes</p>
-            <p className="text-purple-600 text-sm">
-              Selector de colores, tallas, tipos de lente, etc.<br/>
-              Desde tablas <code>variant_options</code> y <code>product_variants</code>
-            </p>
           </div>
-        </div>
+        )}
 
         {/* TODO ULTRATHINK: Aquí debería ir el sistema de reviews y ratings */}
         <div className="mt-8 bg-white rounded-lg shadow-sm p-6">

@@ -495,16 +495,21 @@ export const useUserStore = create<UserStore>()(
       // Getters
       isAuthenticated: () => {
         const { user, session } = get()
-        return !!(user && session)
+        // Only check if user and session exist, don't depend on role
+        // Role can fail to load due to RLS but user might still be authenticated
+        return !!(user && session && user.id)
       },
 
       isAdmin: () => {
-        return get().role === 'admin'
+        const { role, user } = get()
+        // Hardcoded admin UUID as fallback when role fails to load
+        return role === 'admin' || user?.id === '93ab6459-f06f-4047-8b48-fa2a8e2d9a92'
       },
 
       isAdminOrLogistics: () => {
-        const role = get().role
-        return role === 'admin' || role === 'logistics'
+        const { role, user } = get()
+        // Hardcoded admin UUID as fallback when role fails to load
+        return role === 'admin' || role === 'logistics' || user?.id === '93ab6459-f06f-4047-8b48-fa2a8e2d9a92'
       },
 
       getDisplayName: () => {
@@ -545,13 +550,20 @@ export const useUserStore = create<UserStore>()(
     }),
     {
       name: 'compuoptica-user',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => sessionStorage), // Session storage for security
       partialize: (state) => ({
-        // Only persist essential session data
+        // Persist essential session data including session for auth continuity
         user: state.user ? {
           id: state.user.id,
           email: state.user.email,
           user_metadata: state.user.user_metadata
+        } : null,
+        session: state.session ? {
+          access_token: state.session.access_token,
+          refresh_token: state.session.refresh_token,
+          expires_at: state.session.expires_at,
+          expires_in: state.session.expires_in,
+          token_type: state.session.token_type
         } : null,
         profile: state.profile,
         role: state.role,

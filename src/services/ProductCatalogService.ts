@@ -56,10 +56,12 @@ export class ProductCatalogService extends BaseService {
     return this.executeQuery(
       async () => {
         try {
-          return await this.fetchFromEdgeFunction(filters)
-        } catch (error) {
-          // Edge Function unavailable, falling back to direct query
+          // Use optimized view that excludes variants
+          console.log('📊 Using catalog_products_view for optimized results')
           return this.getCatalogProductsDirect(filters)
+        } catch (error) {
+          console.error('📊 Catalog view query failed:', error)
+          return { data: null, error }
         }
       },
       cacheKey,
@@ -120,6 +122,7 @@ export class ProductCatalogService extends BaseService {
    * Direct database fallback using optimized view
    */
   private async getCatalogProductsDirect(filters: CatalogFilters = {}) {
+    console.log('🔍 getCatalogProductsDirect called with filters:', filters)
     const { page = 1, limit = 20 } = filters
 
     let query = this.client
@@ -158,9 +161,96 @@ export class ProductCatalogService extends BaseService {
   }
 
   /**
+   * Apply filters for direct products query
+   */
+  private applyDirectProductFilters(query: any, filters: CatalogFilters) {
+    // ALWAYS filter to only show active products
+    query = query.eq('is_active', true)
+    
+    // ALWAYS filter to exclude variant children (only show parent and standalone)
+    query = query.neq('variant_type', 'variant')
+    
+    if (filters.category) {
+      query = query.eq('categories.slug', filters.category)
+    }
+    
+    if (filters.brand) {
+      query = query.eq('brands.slug', filters.brand)
+    }
+    
+    if (filters.priceMin !== undefined) {
+      query = query.gte('price_cents', filters.priceMin * 100)
+    }
+    
+    if (filters.priceMax !== undefined) {
+      query = query.lte('price_cents', filters.priceMax * 100)
+    }
+    
+    if (filters.featured) {
+      query = query.eq('is_featured', true)
+    }
+    
+    if (filters.search) {
+      const searchTerm = filters.search.toLowerCase()
+      console.log('🔍 Direct products search term:', filters.search, '→', searchTerm)
+      
+      // Use flexible ILIKE search with ALL available fields including technical_name
+      query = query.or(`name.ilike.%${searchTerm}%,commercial_name.ilike.%${searchTerm}%,technical_name.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%,sku.ilike.%${searchTerm}%,brands.name.ilike.%${searchTerm}%,categories.name.ilike.%${searchTerm}%`)
+      
+      console.log('🔍 Applied search filter for:', searchTerm)
+    }
+
+    return query
+  }
+
+  /**
+   * Transform direct products data to ProductWithRelations interface
+   */
+  private transformDirectProductsData(data: any[]): ProductWithRelations[] {
+    console.log('🔍 Transforming direct products data, first item:', data[0])
+    return data.map(item => ({
+      id: item.id,
+      slug: item.slug,
+      name: item.commercial_name || item.name,
+      commercial_name: item.commercial_name,
+      technical_name: item.technical_name,
+      display_name: item.commercial_name,
+      description: item.description,
+      sku: item.sku,
+      price_cents: item.price_cents,
+      sale_price_cents: item.sale_price_cents,
+      stock_quantity: item.stock_quantity,
+      track_inventory: item.track_inventory,
+      is_new: item.is_new,
+      is_featured: item.is_featured,
+      is_active: item.is_active,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+      specifications: item.specifications,
+      brand: item.brands ? {
+        id: item.brands.id,
+        name: item.brands.name,
+        slug: item.brands.slug
+      } : null,
+      category: item.categories ? {
+        id: item.categories.id,
+        name: item.categories.name,
+        slug: item.categories.slug
+      } : null,
+      product_images: item.product_images || []
+    }))
+  }
+
+  /**
    * Apply catalog filters to query builder
    */
   private applyCatalogFilters(query: any, filters: CatalogFilters) {
+    // ALWAYS filter to only show active products
+    query = query.eq('is_active', true)
+    
+    // Note: variant_type filtering is handled at the view level
+    // since catalog_products_view already excludes variant children
+    
     if (filters.category) {
       query = query.eq('category_slug', filters.category)
     }
@@ -182,9 +272,13 @@ export class ProductCatalogService extends BaseService {
     }
     
     if (filters.search) {
-      query = query.textSearch('search_vector', filters.search, {
-        config: 'spanish'
-      })
+      const searchTerm = filters.search.toLowerCase()
+      console.log('🔍 Catalog search term:', filters.search, '→', searchTerm)
+      
+      // Search by commercial name (display_name or name if display_name is null)
+      query = query.or(`display_name.ilike.%${searchTerm}%,name.ilike.%${searchTerm}%`)
+      
+      console.log('🔍 Applied search filter for name/display_name:', searchTerm)
     }
 
     return query
@@ -194,6 +288,7 @@ export class ProductCatalogService extends BaseService {
    * Transform catalog view data to ProductWithRelations interface
    */
   private transformCatalogData(data: any[]) {
+    console.log('🔍 Transforming catalog data, first item:', data[0])
     return data.map(item => ({
       id: item.id,
       slug: item.slug,
@@ -210,6 +305,12 @@ export class ProductCatalogService extends BaseService {
       created_at: item.created_at,
       updated_at: item.updated_at,
       specifications: item.specifications,
+      
+      // ✨ NEW: Include variant fields
+      variant_type: item.variant_type,
+      variant_attributes: item.variant_attributes,
+      variant_parent_id: item.variant_parent_id,
+      
       brand: {
         id: item.brand_id,
         name: item.brand_name,
@@ -220,7 +321,7 @@ export class ProductCatalogService extends BaseService {
         name: item.category_name,
         slug: item.category_slug
       },
-      product_images: JSON.parse(item.images_json || '[]')
+      product_images: typeof item.images_json === 'string' ? JSON.parse(item.images_json || '[]') : (item.images_json || [])
     }))
   }
 
@@ -332,6 +433,9 @@ export class ProductCatalogService extends BaseService {
       shapes
     } = filters
 
+    // ALWAYS exclude variant children from catalog
+    query = query.neq('variant_type', 'variant')
+
     if (brandIds?.length) {
       query = query.in('brand_id', brandIds)
     }
@@ -355,9 +459,16 @@ export class ProductCatalogService extends BaseService {
     }
 
     if (searchQuery) {
-      query = query.textSearch('search_vector', searchQuery, {
-        config: 'spanish'
-      })
+      const searchTerm = `%${searchQuery.toLowerCase()}%`
+      // Use flexible ILIKE search with only available fields
+      query = query.or(
+        `name.ilike.${searchTerm},` +
+        `commercial_name.ilike.${searchTerm},` +
+        `technical_name.ilike.${searchTerm},` +
+        `sku.ilike.${searchTerm},` +
+        `brand_name.ilike.${searchTerm},` +
+        `category_name.ilike.${searchTerm}`
+      )
     }
 
     // Apply specification filters
@@ -406,6 +517,77 @@ export class ProductCatalogService extends BaseService {
       },
       cacheKey,
       5 * 60 * 1000 // 5 minutes cache for featured products
+    )
+  }
+
+  /**
+   * Get variants for a parent product (including the parent itself)
+   */
+  async getProductWithVariants(
+    productId: string
+  ): Promise<ServiceResponse<{
+    parent: ProductWithRelations,
+    variants: ProductWithRelations[]
+  }>> {
+    const cacheKey = `product_with_variants:${productId}`
+
+    return this.executeQuery(
+      async () => {
+        // Get the parent product
+        const parentResult = await this.client
+          .from('products')
+          .select(`
+            *,
+            brand:brands(*),
+            category:categories(*),
+            product_images(*)
+          `)
+          .eq('id', productId)
+          .eq('is_active', true)
+          .single()
+
+        if (parentResult.error || !parentResult.data) {
+          return { data: null, error: parentResult.error }
+        }
+
+        // If it's not a parent, just return it as is
+        if (parentResult.data.variant_type !== 'parent') {
+          return {
+            data: {
+              parent: parentResult.data,
+              variants: []
+            },
+            error: null
+          }
+        }
+
+        // Get all variants of this parent
+        const variantsResult = await this.client
+          .from('products')
+          .select(`
+            *,
+            brand:brands(*),
+            category:categories(*),
+            product_images(*)
+          `)
+          .eq('variant_parent_id', productId)
+          .eq('is_active', true)
+          .order('position_in_variant', { ascending: true })
+
+        if (variantsResult.error) {
+          return { data: null, error: variantsResult.error }
+        }
+
+        return {
+          data: {
+            parent: parentResult.data,
+            variants: variantsResult.data || []
+          },
+          error: null
+        }
+      },
+      cacheKey,
+      5 * 60 * 1000 // 5 minutes cache
     )
   }
 

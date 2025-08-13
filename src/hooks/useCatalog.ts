@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { toast } from 'react-hot-toast'
 import { productService } from '../services/ProductService'
+import { categoryService, brandService } from '../services'
 
 // Product interface for catalog items (from Supabase)
 export interface CatalogProduct {
@@ -23,6 +24,14 @@ export interface CatalogProduct {
   is_active: boolean;
   specifications?: any;
   description?: string;
+  // ✨ NEW: Variant fields
+  variant_type?: 'parent' | 'standalone' | 'variant';
+  variant_attributes?: {
+    color?: string;
+    size?: string;
+    [key: string]: any;
+  };
+  variant_parent_id?: string | null;
 }
 
 export interface CatalogFilters {
@@ -61,6 +70,10 @@ export const useCatalog = () => {
   const [totalProducts, setTotalProducts] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [productsPerPage] = useState(24)
+  
+  // Categories and brands from database
+  const [categories, setCategories] = useState<Array<{name: string, slug: string}>>([{name: 'all', slug: 'all'}])
+  const [brands, setBrands] = useState<Array<{name: string, slug: string}>>([{name: 'all', slug: 'all'}])
 
   // Load products with pagination using optimized catalog method
   const loadProducts = useCallback(async (page: number = currentPage, filters?: any) => {
@@ -78,14 +91,20 @@ export const useCatalog = () => {
         queryFilters.search = searchTerm.trim();
       }
 
-      // Add category filter
+      // Add category filter (use slug for API)
       if (selectedCategory !== 'all') {
-        queryFilters.category = selectedCategory;
+        const category = categories.find(c => c.slug === selectedCategory);
+        if (category) {
+          queryFilters.category = category.slug;
+        }
       }
 
-      // Add brand filter
+      // Add brand filter (use slug for API)
       if (selectedBrand !== 'all') {
-        queryFilters.brand = selectedBrand;
+        const brand = brands.find(b => b.slug === selectedBrand);
+        if (brand) {
+          queryFilters.brand = brand.slug;
+        }
       }
 
       // Use new optimized catalog method
@@ -121,7 +140,12 @@ export const useCatalog = () => {
         is_new: product.is_new ?? false,
         is_active: product.is_active ?? true,
         specifications: product.specifications,
-        description: product.description || `${product.display_name || product.name} - ${product.brand?.name || ''}`
+        description: product.description || `${product.display_name || product.name} - ${product.brand?.name || ''}`,
+        
+        // ✨ NEW: Include variant fields
+        variant_type: product.variant_type,
+        variant_attributes: product.variant_attributes,
+        variant_parent_id: product.variant_parent_id
       }));
 
       // Update pagination state
@@ -139,6 +163,38 @@ export const useCatalog = () => {
     }
   }, [searchTerm, selectedCategory, selectedBrand, currentPage, productsPerPage]);
 
+  // Load categories and brands on mount
+  useEffect(() => {
+    const loadFilterOptions = async () => {
+      try {
+        const [categoriesResult, brandsResult] = await Promise.all([
+          categoryService.getActiveCategories(),
+          brandService.getActiveBrands()
+        ])
+        
+        if (categoriesResult.success && categoriesResult.data) {
+          const categoryOptions = categoriesResult.data.map(c => ({
+            name: c.name,
+            slug: c.slug
+          }))
+          setCategories([{name: 'all', slug: 'all'}, ...categoryOptions])
+        }
+        
+        if (brandsResult.success && brandsResult.data) {
+          const brandOptions = brandsResult.data.map(b => ({
+            name: b.name,
+            slug: b.slug
+          }))
+          setBrands([{name: 'all', slug: 'all'}, ...brandOptions])
+        }
+      } catch (error) {
+        console.error('Error loading filter options:', error)
+      }
+    }
+    
+    loadFilterOptions()
+  }, [])
+
   // Debounced search effect
   useEffect(() => {
     const debounceTimer = setTimeout(() => {
@@ -155,16 +211,6 @@ export const useCatalog = () => {
     }
   }, [currentPage, totalPages, loadProducts]);
 
-  // Memoized filter options - derived from current products
-  const categories = useMemo(() => 
-    ['all', ...new Set(products.map(p => p.category_name))], 
-    [products]
-  );
-  
-  const brands = useMemo(() => 
-    ['all', ...new Set(products.map(p => p.brand_name))], 
-    [products]
-  );
 
   // Clear all filters
   const clearFilters = useCallback(() => {

@@ -6,8 +6,8 @@ interface FilterPanelProps {
   selectedCategory: string
   selectedBrand: string
   priceRange: [number, number]
-  categories: string[]
-  brands: string[]
+  categories: Array<{name: string, slug: string}>
+  brands: Array<{name: string, slug: string}>
   onSearchChange: (value: string) => void
   onCategoryChange: (value: string) => void
   onBrandChange: (value: string) => void
@@ -62,8 +62,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = memo(({
           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         >
           {categories.map(category => (
-            <option key={category} value={category}>
-              {category === 'all' ? 'Todas las categorías' : category}
+            <option key={category.slug} value={category.slug}>
+              {category.slug === 'all' ? 'Todas las categorías' : category.name}
             </option>
           ))}
         </select>
@@ -80,8 +80,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = memo(({
           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         >
           {brands.map(brand => (
-            <option key={brand} value={brand}>
-              {brand === 'all' ? 'Todas las marcas' : brand}
+            <option key={brand.slug} value={brand.slug}>
+              {brand.slug === 'all' ? 'Todas las marcas' : brand.name}
             </option>
           ))}
         </select>

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-// Temporary mock services until real services are implemented
-import { mockProductService as productService, mockAnalyticsService as analyticsService } from '../services/mockServices'
+// Real services
+import { productService, analyticsService } from '../services'
 
 // Temporary type definition until real types are available
 export interface ProductWithRelations {

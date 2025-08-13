@@ -22,7 +22,7 @@ import type { EmailManagementTab } from '../../types/email'
 
 // Overview Component for Recent Campaigns and Performance
 const EmailOverview = memo(() => {
-  const { campaigns, emailStats } = useEmailManagement()
+  const { campaigns, emailStats, emailPerformanceByType } = useEmailManagement()
   
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -66,7 +66,12 @@ const EmailOverview = memo(() => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-600">Confirmaciones de Pedido</span>
               <div className="text-right">
-                <span className="text-sm font-semibold text-gray-900">98.5%</span>
+                <span className="text-sm font-semibold text-gray-900">
+                  {emailPerformanceByType?.orderConfirmations.total > 0 
+                    ? `${emailPerformanceByType.orderConfirmations.deliveryRate.toFixed(1)}%`
+                    : 'N/A'
+                  }
+                </span>
                 <p className="text-xs text-gray-500">Tasa de entrega</p>
               </div>
             </div>
@@ -74,7 +79,12 @@ const EmailOverview = memo(() => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-600">Notificaciones de Envío</span>
               <div className="text-right">
-                <span className="text-sm font-semibold text-gray-900">97.2%</span>
+                <span className="text-sm font-semibold text-gray-900">
+                  {emailPerformanceByType?.shippingNotifications.total > 0 
+                    ? `${emailPerformanceByType.shippingNotifications.deliveryRate.toFixed(1)}%`
+                    : 'N/A'
+                  }
+                </span>
                 <p className="text-xs text-gray-500">Tasa de entrega</p>
               </div>
             </div>
@@ -82,7 +92,12 @@ const EmailOverview = memo(() => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-600">Marketing</span>
               <div className="text-right">
-                <span className="text-sm font-semibold text-gray-900">65.0%</span>
+                <span className="text-sm font-semibold text-gray-900">
+                  {emailPerformanceByType?.marketing.total > 0 
+                    ? `${emailPerformanceByType.marketing.openRate.toFixed(1)}%`
+                    : 'N/A'
+                  }
+                </span>
                 <p className="text-xs text-gray-500">Tasa de apertura</p>
               </div>
             </div>
@@ -90,7 +105,12 @@ const EmailOverview = memo(() => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-600">Newsletters</span>
               <div className="text-right">
-                <span className="text-sm font-semibold text-gray-900">15.5%</span>
+                <span className="text-sm font-semibold text-gray-900">
+                  {emailPerformanceByType?.newsletters.total > 0 
+                    ? `${emailPerformanceByType.newsletters.clickRate.toFixed(1)}%`
+                    : 'N/A'
+                  }
+                </span>
                 <p className="text-xs text-gray-500">Tasa de clics</p>
               </div>
             </div>
@@ -115,6 +135,7 @@ const EmailManagement: React.FC = memo(() => {
     campaigns,
     templates,
     emailLogs,
+    emailPerformanceByType,
     setSelectedTimeRange,
     handlePauseCampaign,
     handleResumeCampaign,
@@ -194,6 +215,7 @@ const EmailManagement: React.FC = memo(() => {
           stats={emailStats}
           timeRange={selectedTimeRange}
           onTimeRangeChange={setSelectedTimeRange}
+          emailPerformanceByType={emailPerformanceByType}
         />
       )}
 

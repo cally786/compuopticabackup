@@ -5,7 +5,6 @@ import {
   ArrowDownIcon,
   EyeIcon,
   PencilIcon,
-  TrashIcon,
   PowerIcon,
   PhotoIcon,
   CheckCircleIcon,
@@ -315,17 +314,6 @@ const ProductTable: React.FC<ProductTableProps> = ({
                         <PowerIcon className="h-4 w-4" />
                       </button>
                       
-                      <button
-                        onClick={() => {
-                          if (window.confirm('¿Eliminar este producto?')) {
-                            onDeleteProduct(product.id)
-                          }
-                        }}
-                        className="text-red-600 hover:text-red-700 p-1 rounded"
-                        title="Eliminar producto"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
                     </div>
                   </td>
                 </tr>
@@ -345,14 +333,14 @@ const ProductTable: React.FC<ProductTableProps> = ({
             No se encontraron productos
           </h3>
           <p className="text-gray-600 mb-4">
-            Intenta ajustar los filtros o agrega nuevos productos
+            Intenta ajustar los filtros o sincroniza productos desde SIIGO
           </p>
           <Link
-            to="/admin/products/new"
+            to="/admin/products/siigo"
             className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
           >
             <PlusIcon className="h-5 w-5 mr-2" />
-            Agregar Primer Producto
+            Ir a SIIGO
           </Link>
         </div>
       )}

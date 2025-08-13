@@ -64,6 +64,12 @@ export interface EmailStatsCardProps {
   stats: EmailStats
   timeRange: TimeRange
   onTimeRangeChange: (range: TimeRange) => void
+  emailPerformanceByType?: {
+    orderConfirmations: { deliveryRate: number; total: number }
+    shippingNotifications: { deliveryRate: number; total: number }
+    marketing: { openRate: number; total: number }
+    newsletters: { clickRate: number; total: number }
+  }
 }
 
 export interface CampaignTableProps {

@@ -11,7 +11,8 @@ const options = {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer dummy', // Edge functions might still require this header
+    'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8',
+    'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8',
     'User-Agent': 'SIIGO-Test-Script/1.0'
   }
 };
@@ -28,12 +29,26 @@ const req = https.request(options, (res) => {
   res.on('end', () => {
     try {
       const result = JSON.parse(data);
+      
+      if (result.success === false || result.error) {
+        console.log('\n❌ SYNC FAILED:');
+        console.log(`Error: ${result.error || 'Unknown error'}`);
+        if (result.errors?.length > 0) {
+          console.log('\nDetailed Errors:');
+          result.errors.slice(0, 5).forEach(err => console.log(`   - ${err}`));
+        }
+        return;
+      }
+      
       console.log('\n🎉 SYNC RESULT:');
       console.log(`✅ Success: ${result.success}`);
       console.log(`📊 Processed: ${result.processed}`);
       console.log(`🆕 Created: ${result.created || 0}`);
       console.log(`🔄 Updated: ${result.actuallyUpdated || 0}`);
+      console.log(`🗑️ Deleted: ${result.deleted || 0}`);
+      console.log(`👻 Orphaned: ${result.orphanedProducts || 0}`);
       console.log(`⚠️  Errors: ${result.errors?.length || 0}`);
+      console.log(`⏱️  Duration: ${result.duration}ms`);
       
       if (result.anniick_product) {
         console.log('\n💰 ANNIICK 037:');

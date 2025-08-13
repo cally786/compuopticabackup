@@ -170,7 +170,7 @@ export class SEOUltrathinkService {
       'garantia monturas'
     ]
 
-    // ULTRATHINK: Product images optimization
+    // ULTRATHINK: Product images optimization - use active images only
     const productImage = product.product_images?.[0]?.image_url || this.defaultImage
     
     return {

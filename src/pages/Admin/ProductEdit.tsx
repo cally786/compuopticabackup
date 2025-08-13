@@ -13,9 +13,11 @@ import {
 import { productService } from '../../services/ProductService'
 import { productVariantService } from '../../services/ProductVariantService'
 import { imageUploadService } from '../../services/ImageUploadService'
+import { categoryService, brandService } from '../../services'
 import type { ProductWithRelations } from '../../services/supabase'
 import type { ProductRow, VariantType } from '../../types/database-products'
 import { generateVariantDescription } from '../../utils/productDisplay'
+import AdminImageGrid from '../../components/Admin/AdminImageGrid'
 import {
   EYEWEAR_COLORS,
   EYEWEAR_SIZES,
@@ -38,7 +40,9 @@ interface ProductForm {
   price_cents: number
   sale_price_cents: number | null
   brand: string
+  brand_id: string | null
   category: string
+  category_id: string | null
   is_active: boolean
   is_featured: boolean
   is_new: boolean
@@ -63,7 +67,9 @@ const ProductEdit: React.FC = () => {
     price_cents: 0,
     sale_price_cents: null,
     brand: '',
+    brand_id: null,
     category: '',
+    category_id: null,
     is_active: true,
     is_featured: false,
     is_new: false,
@@ -87,6 +93,30 @@ const ProductEdit: React.FC = () => {
     reason?: string
     restrictions?: string[]
   }>({ canModify: true })
+  const [categories, setCategories] = useState<any[]>([])
+  const [brands, setBrands] = useState<any[]>([])
+
+  // Load categories and brands
+  useEffect(() => {
+    const loadOptions = async () => {
+      try {
+        const [categoriesResult, brandsResult] = await Promise.all([
+          categoryService.getActiveCategories(),
+          brandService.getActiveBrands()
+        ])
+        
+        if (categoriesResult.success && categoriesResult.data) {
+          setCategories(categoriesResult.data)
+        }
+        if (brandsResult.success && brandsResult.data) {
+          setBrands(brandsResult.data)
+        }
+      } catch (error) {
+        console.error('Error loading categories/brands:', error)
+      }
+    }
+    loadOptions()
+  }, [])
 
   // Load product data
   useEffect(() => {
@@ -123,7 +153,9 @@ const ProductEdit: React.FC = () => {
           price_cents: productData.price_cents,
           sale_price_cents: productData.sale_price_cents,
           brand: productData.brand?.name || '',
+          brand_id: productData.brand_id || null,
           category: productData.category?.name || '',
+          category_id: productData.category_id || null,
           is_active: productData.is_active,
           is_featured: productData.is_featured || false,
           is_new: productData.is_new || false,
@@ -230,6 +262,13 @@ const ProductEdit: React.FC = () => {
   const handleProductSelected = async (selectedProduct: ProductRow, isParent: boolean) => {
     if (!product) return
 
+    console.log('handleProductSelected called:', {
+      selectedProduct: selectedProduct.id,
+      isParent,
+      selectorMode,
+      currentProduct: product.id
+    })
+
     try {
       if (selectorMode === 'select-parent') {
         // Associate current product as variant of selected product
@@ -247,8 +286,15 @@ const ProductEdit: React.FC = () => {
         navigate('/admin/products')
       } else if (selectorMode === 'select-for-association') {
         // Handle association based on isParent flag
+        // isParent false means selected product becomes variant of current product
         const variantId = isParent ? product.id : selectedProduct.id
         const parentId = isParent ? selectedProduct.id : product.id
+
+        console.log('Association params:', {
+          variantId,
+          parentId,
+          currentProductType: product.variant_type
+        })
 
         const result = await productVariantService.associateAsVariant({
           variant_product_id: variantId,
@@ -262,18 +308,55 @@ const ProductEdit: React.FC = () => {
 
         toast.success('Productos asociados exitosamente')
         
-        // Reload product data to reflect changes
-        if (id) {
-          const updatedResult = await productService.getProductById(id)
-          if (!updatedResult.error && updatedResult.data) {
-            setProduct(updatedResult.data)
-            await loadVariantData(updatedResult.data)
-            await checkModificationRestrictions(updatedResult.data.id)
-          }
+        // Close the modal
+        setShowProductSelectorModal(false)
+        
+        // Update the current product's variant_type to 'parent' if it was standalone
+        if (product.variant_type === 'standalone') {
+          await productService.updateProduct(product.id, { variant_type: 'parent' })
         }
+        
+        // Force page reload to ensure all data is fresh from database
+        toast.info('Recargando página para mostrar cambios...')
+        setTimeout(() => {
+          window.location.reload()
+        }, 1500)
       }
     } catch (error) {
       toast.error('Error al procesar la asociación')
+    }
+  }
+
+  // Handle variant disassociation
+  const handleDisassociateVariant = async (variantId: string) => {
+    const message = '¿Estás seguro de que deseas desasociar esta variante?\n\n' +
+                    '⚠️ IMPORTANTE: Los campos heredados del padre (nombre comercial, categoría, marca, descripción) ' +
+                    'permanecerán con los valores del padre. Si necesitas cambiarlos, deberás editarlos manualmente después de desasociar.'
+    
+    if (!confirm(message)) {
+      return
+    }
+
+    try {
+      const result = await productVariantService.removeVariantAssociation(variantId)
+      
+      if (result.error) {
+        toast.error(`Error al desasociar variante: ${result.error}`)
+        return
+      }
+
+      toast.success('Variante desasociada exitosamente')
+      
+      // Remove variant from local state
+      setVariants(prev => prev.filter(v => v.id !== variantId))
+      
+      // If no more variants, update product type back to standalone
+      if (variants.length === 1 && product) {
+        await productService.updateProduct(product.id, { variant_type: 'standalone' })
+        setFormData(prev => ({ ...prev, variant_type: 'standalone' }))
+      }
+    } catch (error) {
+      toast.error('Error al desasociar la variante')
     }
   }
 
@@ -304,6 +387,22 @@ const ProductEdit: React.FC = () => {
     setImageFiles(prev => prev.filter((_, i) => i !== index))
   }
 
+  // Handle image deleted callback from AdminImageGrid
+  const handleImageDeleted = (imageId: string) => {
+    // 🗑️ HARD DELETE: Remove image completely from state
+    setProduct(prev => {
+      if (!prev) return prev
+      
+      return {
+        ...prev,
+        product_images: prev.product_images?.filter(img => img.id !== imageId) || []
+      }
+    })
+    
+    // Update the counter in the UI to reflect the change
+    setFormData(prev => ({ ...prev, updated_at: new Date().toISOString() }))
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
@@ -319,6 +418,8 @@ const ProductEdit: React.FC = () => {
         short_description: formData.short_description,
         price_cents: formData.price_cents,
         sale_price_cents: formData.sale_price_cents || null,
+        brand_id: formData.brand_id,
+        category_id: formData.category_id,
         is_active: formData.is_active,
         is_featured: formData.is_featured,
         is_new: formData.is_new,
@@ -346,14 +447,24 @@ const ProductEdit: React.FC = () => {
             {
               colorGroup: formData.variant_attributes.color || undefined,
               familyId: product.variant_parent_id || product.id,
-              sharingStrategy: product.variant_type === 'variant' ? 'color' : 'none',
-              isCatalogImage: true
+              sharingStrategy: product.variant_type === 'variant' ? 'by_color' : 'none',
+              // 🔐 CONSTRAINT: Only parent/standalone products can have catalog images
+              isCatalogImage: product.variant_type !== 'variant'
             }
           )
 
           if (uploadResult.error) {
             toast.error(`Error al subir imágenes: ${uploadResult.error.message}`)
           } else {
+            // 🚀 SUCCESS: Clear uploaded files and refresh product data
+            setImageFiles([])
+            
+            // Refetch product data to show new images
+            const refreshedProduct = await productService.getProductById(id)
+            if (!refreshedProduct.error && refreshedProduct.data) {
+              setProduct(refreshedProduct.data)
+            }
+            
             toast.success(`Producto actualizado con ${imageFiles.length} imágenes nuevas`)
           }
         } catch (error) {
@@ -366,7 +477,7 @@ const ProductEdit: React.FC = () => {
         toast.success('Producto actualizado correctamente')
       }
 
-      navigate('/admin/products')
+      // 🔄 DON'T navigate away automatically - let user see the updated images
     } catch (error) {
       toast.error('Error al actualizar el producto')
     } finally {
@@ -433,6 +544,20 @@ const ProductEdit: React.FC = () => {
         </div>
       </div>
 
+      {/* Restrictions Notice */}
+      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <div className="flex items-start">
+          <ExclamationTriangleIcon className="h-5 w-5 text-yellow-400 mr-2 mt-0.5" />
+          <div>
+            <h3 className="text-sm font-medium text-yellow-800 mb-1">Restricciones de Edición</h3>
+            <p className="text-xs text-yellow-700">
+              Los productos solo se crean desde SIIGO. Aquí puedes editar: <strong>color, imágenes, stock, descripción, categoría, tallas, material, estilo, precio</strong> y activar/desactivar productos.
+              Las variantes solo se asocian desde el producto padre.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Form */}
@@ -451,52 +576,146 @@ const ProductEdit: React.FC = () => {
                   <input
                     type="text"
                     value={formData.technical_name}
-                    onChange={(e) => handleInputChange('technical_name', e.target.value)}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm"
+                    readOnly
+                    disabled
+                    className="w-full border border-gray-300 rounded-md px-3 py-2 bg-gray-100 text-gray-500 cursor-not-allowed font-mono text-sm"
                     placeholder="Ej: VOG-VO5211S-BLK-52"
-                    required
                   />
-                  <p className="text-xs text-gray-500 mt-1">Nombre técnico para inventario interno</p>
+                  <p className="text-xs text-red-600 mt-1">🔒 Solo se puede modificar desde SIIGO ERP</p>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Nombre Comercial (Clientes) *
+                    {formData.variant_type === 'variant' && (
+                      <span className="ml-2 text-xs text-purple-600 font-normal">🔒 Heredado del padre</span>
+                    )}
                   </label>
                   <input
                     type="text"
                     value={formData.commercial_name}
                     onChange={(e) => handleInputChange('commercial_name', e.target.value)}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      formData.variant_type === 'variant' 
+                        ? 'bg-gray-50 border-gray-200 cursor-not-allowed' 
+                        : 'border-gray-300'
+                    }`}
                     placeholder="Ej: Vogue VO5211S Elegance Black"
                     required
+                    disabled={formData.variant_type === 'variant'}
                   />
                   <p className="text-xs text-gray-500 mt-1">Nombre que verán los clientes en la tienda</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Categoría *
+                      {formData.variant_type === 'variant' && (
+                        <span className="ml-2 text-xs text-purple-600 font-normal">🔒 Heredado del padre</span>
+                      )}
+                    </label>
+                    <select
+                      value={formData.category_id || ''}
+                      onChange={(e) => {
+                        const selectedCategory = categories.find(c => c.id === e.target.value)
+                        setFormData({
+                          ...formData,
+                          category_id: e.target.value || null,
+                          category: selectedCategory?.name || ''
+                        })
+                      }}
+                      className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                        formData.variant_type === 'variant' 
+                          ? 'bg-gray-50 border-gray-200 cursor-not-allowed' 
+                          : 'border-gray-300'
+                      }`}
+                      required
+                      disabled={formData.variant_type === 'variant'}
+                    >
+                      <option value="">Seleccionar categoría...</option>
+                      {categories.map(category => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Marca *
+                      {formData.variant_type === 'variant' && (
+                        <span className="ml-2 text-xs text-purple-600 font-normal">🔒 Heredado del padre</span>
+                      )}
+                    </label>
+                    <select
+                      value={formData.brand_id || ''}
+                      onChange={(e) => {
+                        const selectedBrand = brands.find(b => b.id === e.target.value)
+                        setFormData({
+                          ...formData,
+                          brand_id: e.target.value || null,
+                          brand: selectedBrand?.name || ''
+                        })
+                      }}
+                      className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                        formData.variant_type === 'variant' 
+                          ? 'bg-gray-50 border-gray-200 cursor-not-allowed' 
+                          : 'border-gray-300'
+                      }`}
+                      required
+                      disabled={formData.variant_type === 'variant'}
+                    >
+                      <option value="">Seleccionar marca...</option>
+                      {brands.map(brand => (
+                        <option key={brand.id} value={brand.id}>
+                          {brand.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Descripción Corta
+                    {formData.variant_type === 'variant' && (
+                      <span className="ml-2 text-xs text-purple-600 font-normal">🔒 Heredado del padre</span>
+                    )}
                   </label>
                   <input
                     type="text"
                     value={formData.short_description}
                     onChange={(e) => handleInputChange('short_description', e.target.value)}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      formData.variant_type === 'variant' 
+                        ? 'bg-gray-50 border-gray-200 cursor-not-allowed' 
+                        : 'border-gray-300'
+                    }`}
                     placeholder="Resumen breve del producto"
+                    disabled={formData.variant_type === 'variant'}
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Descripción Completa
+                    {formData.variant_type === 'variant' && (
+                      <span className="ml-2 text-xs text-purple-600 font-normal">🔒 Heredado del padre</span>
+                    )}
                   </label>
                   <textarea
                     value={formData.description}
                     onChange={(e) => handleInputChange('description', e.target.value)}
                     rows={4}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                      formData.variant_type === 'variant' 
+                        ? 'bg-gray-50 border-gray-200 cursor-not-allowed' 
+                        : 'border-gray-300'
+                    }`}
                     placeholder="Descripción detallada del producto"
+                    disabled={formData.variant_type === 'variant'}
                   />
                 </div>
               </div>
@@ -505,7 +724,7 @@ const ProductEdit: React.FC = () => {
             {/* Product Attributes */}
             <div className="bg-white rounded-lg shadow p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                Atributos del Producto
+                Atributos de Variante
               </h3>
               
               {/* Info sobre herencia según tipo */}
@@ -607,17 +826,17 @@ const ProductEdit: React.FC = () => {
                   />
                 </div>
 
-                {/* Estilo */}
+                {/* Estilo (Opcional) */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Estilo
+                    Estilo (Opcional)
                   </label>
                   <select
                     value={formData.variant_attributes.style || ''}
                     onChange={(e) => handleVariantAttributeChange('style', e.target.value)}
                     className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   >
-                    <option value="">Seleccionar estilo...</option>
+                    <option value="">Sin estilo específico</option>
                     {EYEWEAR_STYLES.map(style => (
                       <option key={style.value} value={style.value} title={style.description}>
                         {style.label}
@@ -700,225 +919,154 @@ const ProductEdit: React.FC = () => {
               </div>
             </div>
 
-            {/* SKU and Variants */}
+            {/* Variantes */}
             <div className="bg-white rounded-lg shadow p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                SKU y Variantes
+                Gestión de Variantes
               </h3>
               
-              {/* Restriction Warning */}
-              {!modificationRestrictions.canModify && modificationRestrictions.reason && (
-                <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md">
-                  <div className="flex">
-                    <ExclamationTriangleIcon className="h-5 w-5 text-yellow-400 mr-2" />
-                    <div>
-                      <p className="text-sm text-yellow-800">
-                        <strong>Modificaciones Restringidas:</strong> {modificationRestrictions.reason}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Tipo de Producto
-                  </label>
-                  <select
-                    value={formData.variant_type}
-                    onChange={(e) => handleInputChange('variant_type', e.target.value)}
-                    disabled={modificationRestrictions.restrictions?.includes('variant_type')}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                  >
-                    <option value="standalone">Producto Independiente</option>
-                    <option value="parent">Producto con Variantes</option>
-                    <option value="variant">Variante de Producto</option>
-                  </select>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {formData.variant_type === 'standalone' && 'Este producto funciona de forma independiente'}
-                    {formData.variant_type === 'parent' && 'Este producto puede tener múltiples variantes (color, talla, etc.)'}
-                    {formData.variant_type === 'variant' && 'Este producto es una variante de otro producto'}
-                  </p>
-                </div>
-
-                {/* Parent Product Actions */}
-                {formData.variant_type === 'parent' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-md">
-                      <div>
-                        <h4 className="text-sm font-medium text-green-900">Producto con Variantes</h4>
-                        <p className="text-xs text-green-700">
-                          {variants.length > 0 
-                            ? `Este producto tiene ${variants.length} variante${variants.length === 1 ? '' : 's'}`
-                            : 'Este producto puede tener variantes pero aún no tiene ninguna'
-                          }
-                        </p>
-                      </div>
-                      <div className="flex space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowCreateVariantModal(true)}
-                          className="inline-flex items-center px-3 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded-md transition-colors"
-                        >
-                          <PlusIcon className="h-4 w-4 mr-1" />
-                          Crear Variante
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectorMode('select-for-association')
-                            setShowProductSelectorModal(true)
-                          }}
-                          className="inline-flex items-center px-3 py-1 text-xs font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-md transition-colors"
-                        >
-                          <LinkIcon className="h-4 w-4 mr-1" />
-                          Asociar Existente
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Variants List */}
-                    {variants.length > 0 && (
-                      <div className="border rounded-md">
-                        <div className="px-3 py-2 bg-gray-50 border-b">
-                          <h5 className="text-sm font-medium text-gray-900">Variantes de este producto</h5>
-                        </div>
-                        <div className="divide-y divide-gray-200">
-                          {variants.map((variant, index) => (
-                            <div key={variant.id} className="p-3 hover:bg-gray-50">
-                              <div className="flex items-center justify-between">
-                                <div className="flex-1">
-                                  <h6 className="text-sm font-medium text-gray-900">
-                                    {variant.commercial_name || variant.name}
-                                  </h6>
-                                  <p className="text-xs text-gray-500 font-mono">
-                                    {variant.technical_name || variant.name}
-                                  </p>
-                                  <div className="flex items-center space-x-3 mt-1">
-                                    <span className="text-xs text-gray-500">SKU: {variant.sku}</span>
-                                    {variant.variant_attributes && Object.keys(variant.variant_attributes).length > 0 && (
-                                      <div className="flex space-x-2">
-                                        {Object.entries(variant.variant_attributes).map(([key, value]) => (
-                                          value && (
-                                            <span key={key} className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">
-                                              {key}: {value}
-                                            </span>
-                                          )
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <p className="text-sm font-medium text-gray-900">
-                                    ${(variant.price_cents / 100).toLocaleString('es-CO')}
-                                  </p>
-                                  {variant.stock_quantity !== null && (
-                                    <p className="text-xs text-gray-500">Stock: {variant.stock_quantity}</p>
-                                  )}
-                                </div>
+              {/* Determinar estado del producto para variantes */}
+              {(() => {
+                const isVariant = formData.variant_type === 'variant'
+                const hasVariants = variants.length > 0
+                
+                // Si es variante (hijo), no puede tener variantes
+                if (isVariant) {
+                  return (
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-md">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start">
+                          <ExclamationTriangleIcon className="h-5 w-5 text-amber-400 mr-2 mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium text-amber-900">
+                              Este producto es una variante
+                            </p>
+                            <p className="text-xs text-amber-700 mt-1">
+                              Las variantes no pueden tener otras variantes asociadas.
+                            </p>
+                            {parentProduct && (
+                              <div className="mt-3 p-2 bg-white border border-amber-200 rounded">
+                                <p className="text-xs font-medium text-gray-600">Producto padre:</p>
+                                <p className="text-sm text-gray-900 font-medium">{parentProduct.commercial_name || parentProduct.name}</p>
+                                <p className="text-xs text-gray-500 mt-1">SKU: {parentProduct.sku}</p>
                               </div>
-                            </div>
-                          ))}
+                            )}
+                          </div>
                         </div>
+                        {parentProduct && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/admin/products/${parentProduct.id}/edit`)}
+                            className="inline-flex items-center px-3 py-2 text-sm font-medium text-amber-700 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors"
+                          >
+                            <LinkIcon className="h-4 w-4 mr-1" />
+                            Ir al Padre
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Variant Product Info */}
-                {formData.variant_type === 'variant' && (
-                  <div className="space-y-4">
-                    {/* Parent Product Info */}
-                    {parentProduct ? (
-                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-md">
-                        <h4 className="text-sm font-medium text-blue-900 mb-2">Producto Padre</h4>
-                        <div className="text-sm text-blue-800">
-                          <p className="font-medium">{parentProduct.commercial_name || parentProduct.name}</p>
-                          <p className="text-xs font-mono text-blue-600">
-                            {parentProduct.technical_name || parentProduct.name}
-                          </p>
-                        </div>
-                      </div>
-                    ) : !formData.variant_parent_id ? (
-                      <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-md">
+                    </div>
+                  )
+                }
+                
+                // Si ya tiene variantes (es padre), mostrar lista
+                if (hasVariants) {
+                  return (
+                    <div className="space-y-4">
+                      <div className="p-3 bg-green-50 border border-green-200 rounded-md">
                         <div className="flex items-center justify-between">
                           <div>
-                            <h4 className="text-sm font-medium text-yellow-900">Sin Producto Padre</h4>
-                            <p className="text-xs text-yellow-700">
-                              Este producto está marcado como variante pero no tiene un producto padre asignado
+                            <h4 className="text-sm font-medium text-green-900">
+                              Producto con Variantes
+                            </h4>
+                            <p className="text-xs text-green-700">
+                              {variants.length} variante{variants.length === 1 ? '' : 's'} asociada{variants.length === 1 ? '' : 's'}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => {
-                              setSelectorMode('select-parent')
+                              setSelectorMode('select-for-association')
                               setShowProductSelectorModal(true)
                             }}
-                            className="inline-flex items-center px-3 py-1 text-xs font-medium text-yellow-700 bg-yellow-100 hover:bg-yellow-200 rounded-md transition-colors"
+                            className="inline-flex items-center px-3 py-1 text-xs font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-md transition-colors"
                           >
                             <LinkIcon className="h-4 w-4 mr-1" />
-                            Seleccionar Padre
+                            Asociar más variantes
                           </button>
                         </div>
                       </div>
-                    ) : null}
 
-                    {/* ✅ Atributos de este Producto (Solo lectura) */}
-                    {Object.keys(formData.variant_attributes).length > 0 && (
-                      <div className="bg-blue-50 p-3 rounded-md">
-                        <h4 className="text-sm font-medium text-blue-900 mb-2">🔍 Atributos de Esta Variante</h4>
-                        <div className="grid grid-cols-2 gap-3">
-                          {formData.variant_attributes.color && (
-                            <div>
-                              <label className="block text-xs font-medium text-blue-700 mb-1">Color</label>
-                              <div className="text-sm text-blue-800 font-medium bg-white px-2 py-1 rounded border">
-                                {formData.variant_attributes.color}
+                      {/* Variants List */}
+                      {variants.length > 0 && (
+                        <div className="border rounded-md">
+                          <div className="px-3 py-2 bg-gray-50 border-b">
+                            <h5 className="text-sm font-medium text-gray-900">Variantes asociadas</h5>
+                          </div>
+                          <div className="divide-y divide-gray-200">
+                            {variants.map((variant) => (
+                              <div key={variant.id} className="p-3 hover:bg-gray-50">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex-1">
+                                    <h6 className="text-sm font-medium text-gray-900">
+                                      {variant.commercial_name || variant.name}
+                                    </h6>
+                                    <p className="text-xs text-gray-500 font-mono">
+                                      {variant.technical_name || variant.name}
+                                    </p>
+                                    <div className="flex items-center space-x-3 mt-1">
+                                      <span className="text-xs text-gray-500">SKU: {variant.sku}</span>
+                                      {variant.variant_attributes && Object.keys(variant.variant_attributes).length > 0 && (
+                                        <div className="flex space-x-2">
+                                          {Object.entries(variant.variant_attributes).map(([key, value]) => (
+                                            value && (
+                                              <span key={key} className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">
+                                                {key}: {typeof value === 'object' ? JSON.stringify(value) : value}
+                                              </span>
+                                            )
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-4">
+                                    <div className="text-right">
+                                      <p className="text-sm font-medium text-gray-900">
+                                        ${(variant.price_cents / 100).toLocaleString('es-CO')}
+                                      </p>
+                                      {variant.stock_quantity !== null && (
+                                        <p className="text-xs text-gray-500">Stock: {variant.stock_quantity}</p>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDisassociateVariant(variant.id)}
+                                      className="text-red-600 hover:text-red-800 transition-colors"
+                                      title="Desasociar variante"
+                                    >
+                                      <XMarkIcon className="h-5 w-5" />
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          )}
-                          {formData.variant_attributes.size && (
-                            <div>
-                              <label className="block text-xs font-medium text-blue-700 mb-1">Talla</label>
-                              <div className="text-sm text-blue-800 font-medium bg-white px-2 py-1 rounded border">
-                                {formData.variant_attributes.size}
-                              </div>
-                            </div>
-                          )}
-                          {formData.variant_attributes.material && (
-                            <div>
-                              <label className="block text-xs font-medium text-blue-700 mb-1">Material</label>
-                              <div className="text-sm text-blue-800 font-medium bg-white px-2 py-1 rounded border">
-                                {formData.variant_attributes.material}
-                              </div>
-                            </div>
-                          )}
-                          {formData.variant_attributes.style && (
-                            <div>
-                              <label className="block text-xs font-medium text-blue-700 mb-1">Estilo</label>
-                              <div className="text-sm text-blue-800 font-medium bg-white px-2 py-1 rounded border">
-                                {formData.variant_attributes.style}
-                              </div>
-                            </div>
-                          )}
+                            ))}
+                          </div>
                         </div>
-                        <p className="text-xs text-blue-600 mt-2">
-                          ✅ Estos son los atributos de esta variante. Para modificarlos, usa el botón "Crear Variante" desde el producto padre.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )
+                }
 
-                {/* Standalone Product Info */}
-                {formData.variant_type === 'standalone' && (
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+                
+                // Si no tiene variantes y no es variante, puede asociar
+                return (
+                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-md">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h4 className="text-sm font-medium text-gray-900">Producto Independiente</h4>
-                        <p className="text-xs text-gray-600">
-                          Este producto funciona de forma independiente y no tiene variantes
+                        <p className="text-sm font-medium text-blue-900">
+                          Producto sin variantes
+                        </p>
+                        <p className="text-xs text-blue-700 mt-1">
+                          Puedes asociar productos existentes como variantes de este producto.
                         </p>
                       </div>
                       <button
@@ -927,15 +1075,15 @@ const ProductEdit: React.FC = () => {
                           setSelectorMode('select-for-association')
                           setShowProductSelectorModal(true)
                         }}
-                        className="inline-flex items-center px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+                        className="inline-flex items-center px-3 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
                       >
                         <LinkIcon className="h-4 w-4 mr-1" />
-                        Asociar con Producto
+                        Asociar variantes
                       </button>
                     </div>
                   </div>
-                )}
-              </div>
+                )
+              })()}
             </div>
 
             {/* Inventory */}
@@ -1035,12 +1183,12 @@ const ProductEdit: React.FC = () => {
               
               <div className="space-y-3 text-sm">
                 <div>
-                  <span className="font-medium text-gray-700">Marca:</span>
-                  <span className="ml-2 text-gray-600">{formData.brand}</span>
+                  <span className="font-medium text-gray-700">Categoría:</span>
+                  <span className="ml-2 text-gray-600">{formData.category || 'Sin categoría'}</span>
                 </div>
                 <div>
-                  <span className="font-medium text-gray-700">Categoría:</span>
-                  <span className="ml-2 text-gray-600">{formData.category}</span>
+                  <span className="font-medium text-gray-700">Marca:</span>
+                  <span className="ml-2 text-gray-600">{formData.brand || 'Sin marca'}</span>
                 </div>
                 <div>
                   <span className="font-medium text-gray-700">ID:</span>
@@ -1084,35 +1232,13 @@ const ProductEdit: React.FC = () => {
                   <h4 className="text-sm font-medium text-gray-700 mb-2">
                     Imágenes existentes ({product.product_images.length})
                   </h4>
-                  <div className="grid grid-cols-3 gap-2">
-                    {product.product_images
-                      .filter(img => img.is_active)
-                      .sort((a, b) => a.display_order - b.display_order)
-                      .map((image, index) => (
-                      <div key={image.id} className="relative group">
-                        <img
-                          src={image.url}
-                          alt={image.alt_text || `Imagen ${index + 1}`}
-                          className="w-full h-24 object-cover rounded-md border"
-                        />
-                        {image.is_primary && (
-                          <div className="absolute top-1 left-1 bg-green-500 text-white text-xs px-1 rounded">
-                            Principal
-                          </div>
-                        )}
-                        <div className="absolute bottom-1 right-1 bg-black bg-opacity-75 text-white text-xs px-1 rounded">
-                          #{image.display_order}
-                        </div>
-                        {image.color_group && (
-                          <div className="absolute top-1 right-1 bg-blue-500 text-white text-xs px-1 rounded">
-                            {image.color_group}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  <AdminImageGrid
+                    images={product.product_images}
+                    onImageDeleted={handleImageDeleted}
+                    className="mb-2"
+                  />
                   <p className="text-xs text-gray-500 mt-2">
-                    💡 Las imágenes existentes se mantienen. Las nuevas imágenes se agregarán.
+                    🗑️ Pasa el cursor sobre las imágenes para eliminarlas <strong>permanentemente</strong>. Las nuevas imágenes se agregarán.
                   </p>
                 </div>
               )}
@@ -1180,7 +1306,7 @@ const ProductEdit: React.FC = () => {
                   to="/admin/products"
                   className="w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-md font-medium transition-colors"
                 >
-                  Cancelar
+                  ← Volver a Productos
                 </Link>
               </div>
             </div>

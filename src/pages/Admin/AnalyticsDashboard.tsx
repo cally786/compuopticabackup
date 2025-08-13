@@ -1,167 +1,42 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ChartBarIcon,
   CurrencyDollarIcon,
   ShoppingBagIcon,
-  UsersIcon,
   ArrowTrendingUpIcon,
   ArrowTrendingDownIcon,
-  CalendarIcon,
   MapPinIcon,
-  DevicePhoneMobileIcon,
-  ComputerDesktopIcon,
-  GlobeAmericasIcon,
   ClockIcon,
-  EyeIcon,
-  HeartIcon,
   ArrowPathIcon
 } from '@heroicons/react/24/outline'
+import { useBusinessAnalytics } from '../../hooks/useBusinessAnalytics'
 
-// Analytics interfaces
-interface SalesMetrics {
-  totalRevenue: number
-  revenueGrowth: number
-  avgOrderValue: number
-  avgOrderGrowth: number
-  conversionRate: number
-  conversionGrowth: number
-  refundRate: number
-  refundGrowth: number
-}
-
-interface TopCategory {
-  name: string
-  revenue: number
-  orders: number
-  growth: number
-}
-
-interface TopBrand {
-  name: string
-  revenue: number
-  units: number
-  avgPrice: number
-  growth: number
-}
-
-interface GeographicData {
-  city: string
-  department: string
-  orders: number
-  revenue: number
-  percentage: number
-}
-
-interface DeviceData {
-  device: 'mobile' | 'desktop' | 'tablet'
-  sessions: number
-  orders: number
-  conversionRate: number
-  revenue: number
-}
-
-interface TrafficSource {
-  source: string
-  sessions: number
-  orders: number
-  conversionRate: number
-  revenue: number
-}
-
-interface HourlyData {
-  hour: number
-  orders: number
-  revenue: number
-}
+// Import types from service
+import type {
+  SalesMetrics,
+  TopCategory,
+  TopBrand,
+  GeographicData,
+  HourlyData
+} from '../../services/BusinessAnalyticsService'
 
 const AnalyticsDashboard: React.FC = () => {
-  const [loading, setLoading] = useState(true)
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d' | '1y'>('30d')
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'customers' | 'traffic'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'products'>('overview')
+  
+  // Use real analytics data
+  const {
+    loading,
+    timeRange,
+    salesMetrics,
+    topCategories,
+    topBrands,
+    geographicData,
+    hourlyData,
+    setTimeRange,
+    refreshData
+  } = useBusinessAnalytics()
 
-  // Mock analytics data - in real app would fetch from API/MCP
-  const salesMetrics: SalesMetrics = {
-    totalRevenue: 128456700, // $1,284,567 COP
-    revenueGrowth: 18.5,
-    avgOrderValue: 52300000, // $523,000 COP
-    avgOrderGrowth: 12.3,
-    conversionRate: 3.8,
-    conversionGrowth: 0.5,
-    refundRate: 2.1,
-    refundGrowth: -0.3
-  }
-
-  const topCategories: TopCategory[] = [
-    { name: 'Aviador', revenue: 45230000, orders: 156, growth: 22.1 },
-    { name: 'Wayfarer', revenue: 38950000, orders: 142, growth: 18.7 },
-    { name: 'Cat Eye', revenue: 22340000, orders: 89, growth: 15.3 },
-    { name: 'Deportivos', revenue: 19870000, orders: 78, growth: 8.9 },
-    { name: 'Clásicas', revenue: 15600000, orders: 67, growth: 12.4 }
-  ]
-
-  const topBrands: TopBrand[] = [
-    { name: 'Ray-Ban', revenue: 67890000, units: 234, avgPrice: 29000000, growth: 19.8 },
-    { name: 'Tom Ford', revenue: 45620000, units: 89, avgPrice: 51200000, growth: 25.3 },
-    { name: 'Oakley', revenue: 32450000, units: 156, avgPrice: 20800000, growth: 14.2 },
-    { name: 'Gucci', revenue: 28900000, units: 67, avgPrice: 43100000, growth: 8.7 },
-    { name: 'Hugo Boss', revenue: 21340000, units: 98, avgPrice: 21800000, growth: 11.5 }
-  ]
-
-  const geographicData: GeographicData[] = [
-    { city: 'Bogotá', department: 'Cundinamarca', orders: 456, revenue: 58920000, percentage: 42.3 },
-    { city: 'Medellín', department: 'Antioquia', orders: 298, revenue: 39870000, percentage: 27.6 },
-    { city: 'Cali', department: 'Valle del Cauca', orders: 187, revenue: 24560000, percentage: 17.3 },
-    { city: 'Barranquilla', department: 'Atlántico', orders: 123, revenue: 15890000, percentage: 11.4 },
-    { city: 'Cartagena', department: 'Bolívar', orders: 67, revenue: 8970000, percentage: 6.2 }
-  ]
-
-  const deviceData: DeviceData[] = [
-    { device: 'mobile', sessions: 8945, orders: 387, conversionRate: 4.3, revenue: 89450000 },
-    { device: 'desktop', sessions: 5632, orders: 298, conversionRate: 5.3, revenue: 78920000 },
-    { device: 'tablet', sessions: 1234, orders: 45, conversionRate: 3.6, revenue: 12340000 }
-  ]
-
-  const trafficSources: TrafficSource[] = [
-    { source: 'Google Ads', sessions: 4567, orders: 234, conversionRate: 5.1, revenue: 45670000 },
-    { source: 'Facebook/Instagram', sessions: 3890, orders: 198, conversionRate: 5.1, revenue: 38900000 },
-    { source: 'Organic Search', sessions: 3456, orders: 156, conversionRate: 4.5, revenue: 34560000 },
-    { source: 'Direct', sessions: 2345, orders: 123, conversionRate: 5.2, revenue: 23450000 },
-    { source: 'Email Marketing', sessions: 1234, orders: 89, conversionRate: 7.2, revenue: 18900000 }
-  ]
-
-  const hourlyData: HourlyData[] = [
-    { hour: 0, orders: 12, revenue: 2340000 },
-    { hour: 1, orders: 8, revenue: 1560000 },
-    { hour: 2, orders: 5, revenue: 980000 },
-    { hour: 3, orders: 3, revenue: 590000 },
-    { hour: 4, orders: 4, revenue: 780000 },
-    { hour: 5, orders: 6, revenue: 1170000 },
-    { hour: 6, orders: 15, revenue: 2930000 },
-    { hour: 7, orders: 25, revenue: 4890000 },
-    { hour: 8, orders: 38, revenue: 7430000 },
-    { hour: 9, orders: 45, revenue: 8790000 },
-    { hour: 10, orders: 52, revenue: 10180000 },
-    { hour: 11, orders: 48, revenue: 9380000 },
-    { hour: 12, orders: 44, revenue: 8600000 },
-    { hour: 13, orders: 41, revenue: 8010000 },
-    { hour: 14, orders: 46, revenue: 8990000 },
-    { hour: 15, orders: 43, revenue: 8410000 },
-    { hour: 16, orders: 39, revenue: 7620000 },
-    { hour: 17, orders: 35, revenue: 6840000 },
-    { hour: 18, orders: 32, revenue: 6250000 },
-    { hour: 19, orders: 28, revenue: 5470000 },
-    { hour: 20, orders: 25, revenue: 4890000 },
-    { hour: 21, orders: 22, revenue: 4300000 },
-    { hour: 22, orders: 18, revenue: 3520000 },
-    { hour: 23, orders: 15, revenue: 2930000 }
-  ]
-
-  useEffect(() => {
-    // Simulate loading
-    const timer = setTimeout(() => setLoading(false), 1200)
-    return () => clearTimeout(timer)
-  }, [timeRange])
 
   const formatCurrency = (cents: number) => {
     return new Intl.NumberFormat('es-CO', {
@@ -187,16 +62,6 @@ const AnalyticsDashboard: React.FC = () => {
     return growth >= 0 ? 'text-green-600' : 'text-red-600'
   }
 
-  const getDeviceIcon = (device: DeviceData['device']) => {
-    switch (device) {
-      case 'mobile':
-        return <DevicePhoneMobileIcon className="h-5 w-5 text-blue-600" />
-      case 'desktop':
-        return <ComputerDesktopIcon className="h-5 w-5 text-green-600" />
-      case 'tablet':
-        return <DevicePhoneMobileIcon className="h-5 w-5 text-purple-600" />
-    }
-  }
 
   if (loading) {
     return (
@@ -252,7 +117,7 @@ const AnalyticsDashboard: React.FC = () => {
             ))}
           </div>
           <button
-            onClick={() => setLoading(true)}
+            onClick={() => refreshData()}
             className="p-2 text-gray-500 hover:text-gray-700 border border-gray-300 rounded-md hover:bg-gray-50"
             title="Actualizar datos"
           >
@@ -269,7 +134,7 @@ const AnalyticsDashboard: React.FC = () => {
             <div>
               <p className="text-sm font-medium text-gray-600">Ingresos Totales</p>
               <p className="text-2xl font-bold text-gray-900">
-                {formatCurrency(salesMetrics.totalRevenue)}
+                {salesMetrics ? formatCurrency(salesMetrics.totalRevenue) : '$0'}
               </p>
             </div>
             <div className="p-3 bg-green-100 rounded-full">
@@ -277,9 +142,9 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            {getGrowthIcon(salesMetrics.revenueGrowth)}
-            <span className={`text-sm font-medium ml-1 ${getGrowthColor(salesMetrics.revenueGrowth)}`}>
-              {formatPercentage(salesMetrics.revenueGrowth)}
+            {salesMetrics && getGrowthIcon(salesMetrics.revenueGrowth)}
+            <span className={`text-sm font-medium ml-1 ${salesMetrics ? getGrowthColor(salesMetrics.revenueGrowth) : 'text-gray-500'}`}>
+              {salesMetrics ? formatPercentage(salesMetrics.revenueGrowth) : '+0.0%'}
             </span>
             <span className="text-sm text-gray-500 ml-1">vs período anterior</span>
           </div>
@@ -291,7 +156,7 @@ const AnalyticsDashboard: React.FC = () => {
             <div>
               <p className="text-sm font-medium text-gray-600">Valor Promedio del Pedido</p>
               <p className="text-2xl font-bold text-gray-900">
-                {formatCurrency(salesMetrics.avgOrderValue)}
+                {salesMetrics ? formatCurrency(salesMetrics.avgOrderValue) : '$0'}
               </p>
             </div>
             <div className="p-3 bg-blue-100 rounded-full">
@@ -299,9 +164,9 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            {getGrowthIcon(salesMetrics.avgOrderGrowth)}
-            <span className={`text-sm font-medium ml-1 ${getGrowthColor(salesMetrics.avgOrderGrowth)}`}>
-              {formatPercentage(salesMetrics.avgOrderGrowth)}
+            {salesMetrics && getGrowthIcon(salesMetrics.avgOrderGrowth)}
+            <span className={`text-sm font-medium ml-1 ${salesMetrics ? getGrowthColor(salesMetrics.avgOrderGrowth) : 'text-gray-500'}`}>
+              {salesMetrics ? formatPercentage(salesMetrics.avgOrderGrowth) : '+0.0%'}
             </span>
             <span className="text-sm text-gray-500 ml-1">vs período anterior</span>
           </div>
@@ -312,16 +177,16 @@ const AnalyticsDashboard: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-600">Tasa de Conversión</p>
-              <p className="text-2xl font-bold text-gray-900">{salesMetrics.conversionRate}%</p>
+              <p className="text-2xl font-bold text-gray-900">{salesMetrics ? salesMetrics.conversionRate.toFixed(1) : '0.0'}%</p>
             </div>
             <div className="p-3 bg-purple-100 rounded-full">
               <ChartBarIcon className="h-6 w-6 text-purple-600" />
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            {getGrowthIcon(salesMetrics.conversionGrowth)}
-            <span className={`text-sm font-medium ml-1 ${getGrowthColor(salesMetrics.conversionGrowth)}`}>
-              {formatPercentage(salesMetrics.conversionGrowth)}
+            {salesMetrics && getGrowthIcon(salesMetrics.conversionGrowth)}
+            <span className={`text-sm font-medium ml-1 ${salesMetrics ? getGrowthColor(salesMetrics.conversionGrowth) : 'text-gray-500'}`}>
+              {salesMetrics ? formatPercentage(salesMetrics.conversionGrowth) : '+0.0%'}
             </span>
             <span className="text-sm text-gray-500 ml-1">puntos vs período anterior</span>
           </div>
@@ -332,16 +197,16 @@ const AnalyticsDashboard: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-600">Tasa de Devoluciones</p>
-              <p className="text-2xl font-bold text-gray-900">{salesMetrics.refundRate}%</p>
+              <p className="text-2xl font-bold text-gray-900">{salesMetrics ? salesMetrics.refundRate.toFixed(1) : '0.0'}%</p>
             </div>
             <div className="p-3 bg-orange-100 rounded-full">
               <ArrowPathIcon className="h-6 w-6 text-orange-600" />
             </div>
           </div>
           <div className="mt-4 flex items-center">
-            {getGrowthIcon(salesMetrics.refundGrowth)}
-            <span className={`text-sm font-medium ml-1 ${getGrowthColor(salesMetrics.refundGrowth)}`}>
-              {formatPercentage(salesMetrics.refundGrowth)}
+            {salesMetrics && getGrowthIcon(salesMetrics.refundGrowth)}
+            <span className={`text-sm font-medium ml-1 ${salesMetrics ? getGrowthColor(salesMetrics.refundGrowth) : 'text-gray-500'}`}>
+              {salesMetrics ? formatPercentage(salesMetrics.refundGrowth) : '+0.0%'}
             </span>
             <span className="text-sm text-gray-500 ml-1">puntos vs período anterior</span>
           </div>
@@ -353,9 +218,7 @@ const AnalyticsDashboard: React.FC = () => {
         <nav className="-mb-px flex space-x-8">
           {[
             { id: 'overview', name: 'Resumen General', icon: ChartBarIcon },
-            { id: 'products', name: 'Productos', icon: ShoppingBagIcon },
-            { id: 'customers', name: 'Clientes', icon: UsersIcon },
-            { id: 'traffic', name: 'Tráfico', icon: GlobeAmericasIcon }
+            { id: 'products', name: 'Productos', icon: ShoppingBagIcon }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -384,7 +247,7 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
             <div className="p-6">
               <div className="space-y-3">
-                {hourlyData.filter((_, i) => i % 4 === 0).map((data) => (
+                {(hourlyData || []).filter((_, i) => i % 4 === 0).map((data) => (
                   <div key={data.hour} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <ClockIcon className="h-4 w-4 text-gray-400" />
@@ -410,7 +273,7 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
             <div className="p-6">
               <div className="space-y-4">
-                {geographicData.map((location) => (
+                {(geographicData || []).map((location) => (
                   <div key={location.city} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <MapPinIcon className="h-4 w-4 text-gray-400" />
@@ -442,7 +305,7 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
             <div className="p-6">
               <div className="space-y-4">
-                {topCategories.map((category, index) => (
+                {(topCategories || []).map((category, index) => (
                   <div key={category.name} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <div className="text-lg font-bold text-gray-400">#{index + 1}</div>
@@ -476,7 +339,7 @@ const AnalyticsDashboard: React.FC = () => {
             </div>
             <div className="p-6">
               <div className="space-y-4">
-                {topBrands.map((brand, index) => (
+                {(topBrands || []).map((brand, index) => (
                   <div key={brand.name} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <div className="text-lg font-bold text-gray-400">#{index + 1}</div>
@@ -506,104 +369,6 @@ const AnalyticsDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'customers' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Device Analytics */}
-          <div className="bg-white rounded-lg shadow">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-semibold text-gray-900">Análisis por Dispositivo</h3>
-              <p className="text-sm text-gray-600">Rendimiento por tipo de dispositivo</p>
-            </div>
-            <div className="p-6">
-              <div className="space-y-4">
-                {deviceData.map((device) => (
-                  <div key={device.device} className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      {getDeviceIcon(device.device)}
-                      <div>
-                        <p className="text-sm font-medium text-gray-900 capitalize">
-                          {device.device === 'mobile' ? 'Móvil' : 
-                           device.device === 'desktop' ? 'Escritorio' : 'Tablet'}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          {device.sessions.toLocaleString()} sesiones
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold text-gray-900">{device.orders} pedidos</p>
-                      <p className="text-sm text-gray-600">{device.conversionRate}% conversión</p>
-                      <p className="text-xs text-gray-500">{formatCurrency(device.revenue)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Customer Insights Placeholder */}
-          <div className="bg-white rounded-lg shadow">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-semibold text-gray-900">Insights de Clientes</h3>
-              <p className="text-sm text-gray-600">Análisis de comportamiento de clientes</p>
-            </div>
-            <div className="p-6">
-              <div className="text-center py-8">
-                <UsersIcon className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h4 className="text-lg font-medium text-gray-900 mb-2">Análisis Avanzado</h4>
-                <p className="text-gray-600 mb-4">
-                  Próximamente: Segmentación de clientes, valor de vida del cliente, y más
-                </p>
-                <button className="text-blue-600 hover:text-blue-700 text-sm font-medium">
-                  Configurar Analytics Avanzado
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'traffic' && (
-        <div className="grid grid-cols-1 lg:grid-cols-1 gap-6">
-          {/* Traffic Sources */}
-          <div className="bg-white rounded-lg shadow">
-            <div className="p-6 border-b border-gray-200">
-              <h3 className="text-lg font-semibold text-gray-900">Fuentes de Tráfico</h3>
-              <p className="text-sm text-gray-600">Rendimiento por canal de marketing</p>
-            </div>
-            <div className="p-6">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-gray-200">
-                      <th className="text-left py-2 text-sm font-medium text-gray-600">Fuente</th>
-                      <th className="text-right py-2 text-sm font-medium text-gray-600">Sesiones</th>
-                      <th className="text-right py-2 text-sm font-medium text-gray-600">Pedidos</th>
-                      <th className="text-right py-2 text-sm font-medium text-gray-600">Conversión</th>
-                      <th className="text-right py-2 text-sm font-medium text-gray-600">Ingresos</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {trafficSources.map((source) => (
-                      <tr key={source.source}>
-                        <td className="py-3 text-sm font-medium text-gray-900">{source.source}</td>
-                        <td className="py-3 text-sm text-gray-600 text-right">
-                          {source.sessions.toLocaleString()}
-                        </td>
-                        <td className="py-3 text-sm text-gray-600 text-right">{source.orders}</td>
-                        <td className="py-3 text-sm text-gray-600 text-right">{source.conversionRate}%</td>
-                        <td className="py-3 text-sm font-semibold text-gray-900 text-right">
-                          {formatCurrency(source.revenue)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

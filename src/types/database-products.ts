@@ -205,7 +205,7 @@ export type ProductsTable = BaseTableStructure<ProductRow, ProductInsert, Produc
 
 // ==================== PRODUCT IMAGES ====================
 export interface ProductImageRow extends BaseRow, ActiveStatusFields {
-  product_id: string
+  product_id: string | null
   url: string
   webp_url: string | null
   avif_url: string | null
@@ -219,10 +219,22 @@ export interface ProductImageRow extends BaseRow, ActiveStatusFields {
   height: number | null
   file_size_bytes: number | null
   format: string | null
+  storage_path: string | null
+  file_size: number | null
+  mime_type: string | null
+  is_primary: boolean | null
+  family_id: string | null
+  image_scope: string | null
+  color_group: string | null
+  design_group: string | null
+  applies_to_attributes: Json | null
+  sharing_strategy: string | null
+  is_catalog_image: boolean | null
+  catalog_priority: number | null
 }
 
 export interface ProductImageInsert extends BaseInsert, OptionalActiveStatusFields {
-  product_id: string
+  product_id?: string | null
   url: string
   webp_url?: string | null
   avif_url?: string | null
@@ -236,10 +248,22 @@ export interface ProductImageInsert extends BaseInsert, OptionalActiveStatusFiel
   height?: number | null
   file_size_bytes?: number | null
   format?: string | null
+  storage_path?: string | null
+  file_size?: number | null
+  mime_type?: string | null
+  is_primary?: boolean | null
+  family_id?: string | null
+  image_scope?: string | null
+  color_group?: string | null
+  design_group?: string | null
+  applies_to_attributes?: Json | null
+  sharing_strategy?: string | null
+  is_catalog_image?: boolean | null
+  catalog_priority?: number | null
 }
 
 export interface ProductImageUpdate extends BaseUpdate, OptionalActiveStatusFields {
-  product_id?: string
+  product_id?: string | null
   url?: string
   webp_url?: string | null
   avif_url?: string | null
@@ -253,6 +277,18 @@ export interface ProductImageUpdate extends BaseUpdate, OptionalActiveStatusFiel
   height?: number | null
   file_size_bytes?: number | null
   format?: string | null
+  storage_path?: string | null
+  file_size?: number | null
+  mime_type?: string | null
+  is_primary?: boolean | null
+  family_id?: string | null
+  image_scope?: string | null
+  color_group?: string | null
+  design_group?: string | null
+  applies_to_attributes?: Json | null
+  sharing_strategy?: string | null
+  is_catalog_image?: boolean | null
+  catalog_priority?: number | null
 }
 
 export type ProductImagesTable = BaseTableStructure<ProductImageRow, ProductImageInsert, ProductImageUpdate> & {

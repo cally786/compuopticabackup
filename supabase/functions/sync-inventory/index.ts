@@ -53,6 +53,8 @@ interface SyncResult {
   updated: number
   created: number
   actuallyUpdated: number
+  deleted: number
+  orphanedProducts: number
   errors: string[]
   duration: number
   timestamp: string
@@ -195,6 +197,8 @@ serve(async (req: Request) => {
   let actuallyUpdated = 0
   let warehousesCreated = 0
   let stockRecordsUpdated = 0
+  let deleted = 0
+  let orphanedProducts = 0
   const errors: string[] = []
 
   try {
@@ -534,6 +538,75 @@ serve(async (req: Request) => {
       }
     }
 
+    // 🗑️ ULTRATHINK: DELETE ORPHANED PRODUCTS - Products in DB but not in SIIGO
+    console.log('🔍 ULTRATHINK: Checking for orphaned products (exist in DB but not in SIIGO)...')
+    
+    try {
+      // Get all products that have siigo_id (were synced from SIIGO)
+      const { data: localProducts, error: localProductsError } = await supabase
+        .from('products')
+        .select('id, siigo_id, sku, name')
+        .not('siigo_id', 'is', null)
+
+      if (localProductsError) {
+        throw new Error(`Failed to get local products: ${localProductsError.message}`)
+      }
+
+      if (!localProducts || localProducts.length === 0) {
+        console.log('✅ No local products with siigo_id found, skipping orphan cleanup')
+      } else {
+        console.log(`🔍 Found ${localProducts.length} local products with siigo_id`)
+        
+        // Create set of SIIGO product IDs for fast lookup
+        const siigoProductIds = new Set(siigoProducts.map(p => p.id))
+        console.log(`📊 SIIGO has ${siigoProductIds.size} products`)
+
+        // Find orphaned products (exist locally but not in SIIGO)
+        const orphanedProductsList = localProducts.filter(localProduct => 
+          !siigoProductIds.has(localProduct.siigo_id)
+        )
+
+        orphanedProducts = orphanedProductsList.length
+        console.log(`🚨 Found ${orphanedProducts} orphaned products to delete`)
+
+        if (orphanedProductsList.length > 0) {
+          console.log('🗑️ ULTRATHINK: Deleting orphaned products...')
+          
+          for (const orphanedProduct of orphanedProductsList) {
+            try {
+              console.log(`🗑️ Deleting orphaned product: ${orphanedProduct.sku} - ${orphanedProduct.name} (SIIGO ID: ${orphanedProduct.siigo_id})`)
+              
+              // Delete the product (this will cascade to related tables due to foreign key constraints)
+              const { error: deleteError } = await supabase
+                .from('products')
+                .delete()
+                .eq('id', orphanedProduct.id)
+
+              if (deleteError) {
+                throw new Error(`Failed to delete product ${orphanedProduct.sku}: ${deleteError.message}`)
+              }
+
+              deleted++
+              console.log(`✅ Successfully deleted orphaned product: ${orphanedProduct.sku}`)
+
+            } catch (deleteError) {
+              const errorMsg = `Failed to delete orphaned product ${orphanedProduct.sku}: ${deleteError.message}`
+              console.error(errorMsg)
+              errors.push(errorMsg)
+            }
+          }
+          
+          console.log(`🎉 ULTRATHINK: Deleted ${deleted} orphaned products`)
+        } else {
+          console.log('✅ No orphaned products found - all local products exist in SIIGO')
+        }
+      }
+    } catch (orphanCleanupError) {
+      const errorMsg = `Failed to cleanup orphaned products: ${orphanCleanupError.message}`
+      console.error(errorMsg)
+      errors.push(errorMsg)
+    }
+
     const duration = Date.now() - startTime
     const result: SyncResult = {
       success: true,
@@ -541,6 +614,8 @@ serve(async (req: Request) => {
       updated,
       created,
       actuallyUpdated,
+      deleted,
+      orphanedProducts,
       errors,
       duration,
       timestamp: new Date().toISOString(),
@@ -549,7 +624,8 @@ serve(async (req: Request) => {
     }
 
     console.log(`🎉 ULTRATHINK: Enhanced inventory sync completed successfully!`)
-    console.log(`📊 Results: ${created} created, ${actuallyUpdated} updated, ${warehousesCreated} warehouses created, ${stockRecordsUpdated} stock records updated`)
+    console.log(`📊 Results: ${created} created, ${actuallyUpdated} updated, ${deleted} deleted, ${warehousesCreated} warehouses created, ${stockRecordsUpdated} stock records updated`)
+    console.log(`🗑️ Orphaned products cleaned: ${orphanedProducts}`)
     console.log(`❌ Errors: ${errors.length}`)
     console.log(`⏱️ Duration: ${duration}ms`)
 
@@ -587,6 +663,8 @@ serve(async (req: Request) => {
       updated,
       created,
       actuallyUpdated,
+      deleted,
+      orphanedProducts,
       errors: [...errors, error.message],
       duration,
       timestamp: new Date().toISOString(),

@@ -1,5 +1,6 @@
 import { supabase, BaseService } from './supabase'
 import type { ServiceResponse } from './supabase'
+import type { ProductImageInsert } from '../types/database-products'
 
 export interface ImageUploadOptions {
   quality?: number
@@ -20,34 +21,6 @@ export interface UploadedImageData {
   height?: number
 }
 
-export interface ProductImageInsert {
-  product_id: string
-  url: string
-  webp_url?: string
-  avif_url?: string
-  thumbnail_url?: string
-  alt_text?: string
-  title?: string
-  caption?: string
-  image_type?: string
-  display_order: number
-  width?: number
-  height?: number
-  file_size_bytes?: number
-  mime_type?: string
-  format?: string // This is for image format description, not MIME type
-  is_active?: boolean
-  is_primary?: boolean
-  family_id?: string
-  image_scope?: string
-  color_group?: string
-  design_group?: string
-  applies_to_attributes?: Record<string, any>
-  sharing_strategy?: 'none' | 'color' | 'family' | 'design'
-  is_catalog_image?: boolean
-  catalog_priority?: number
-  storage_path?: string
-}
 
 /**
  * ImageUploadService - Handles image uploads to Supabase Storage
@@ -156,7 +129,7 @@ export class ImageUploadService extends BaseService {
       altTexts?: string[]
       colorGroup?: string
       familyId?: string
-      sharingStrategy?: 'none' | 'color' | 'family' | 'design'
+      sharingStrategy?: 'none' | 'by_color' | 'by_design' | 'by_attributes' | 'family_wide'
       isCatalogImage?: boolean
     } = {}
   ): Promise<ServiceResponse<ProductImageInsert[]>> {
@@ -171,9 +144,30 @@ export class ImageUploadService extends BaseService {
           throw new Error(`Failed to upload ${file.name}: ${uploadResult.error?.message}`)
         }
 
+        // Determine appropriate image_scope based on constraint requirements
+        let imageScope: string
+        let familyId: string | null = null
+        let productIdForRecord: string | null = productId
+
+        if (options.familyId) {
+          // If familyId is provided, we need to set scope appropriately
+          if (options.sharingStrategy === 'by_color' || options.colorGroup) {
+            imageScope = 'color_group'
+            familyId = options.familyId
+          } else {
+            imageScope = 'family'
+            familyId = options.familyId
+            productIdForRecord = null // family scope requires product_id to be null
+          }
+        } else {
+          // No familyId provided - use product scope
+          imageScope = 'product'
+          familyId = null
+        }
+
         // Create product_images record
         const imageRecord: ProductImageInsert = {
-          product_id: productId,
+          product_id: productIdForRecord,
           url: uploadResult.data.publicUrl,
           alt_text: options.altTexts?.[index] || `Imagen ${index + 1}`,
           title: file.name.split('.')[0],
@@ -187,12 +181,13 @@ export class ImageUploadService extends BaseService {
           storage_path: uploadResult.data.fileName,
           is_active: true,
           is_primary: index === 0, // First image is primary
-          family_id: options.familyId || null,
-          image_scope: 'product', // Default DB value matches
+          family_id: familyId,
+          image_scope: imageScope,
           color_group: options.colorGroup || null,
           sharing_strategy: options.sharingStrategy || 'none',
-          is_catalog_image: options.isCatalogImage || false,
-          catalog_priority: options.isCatalogImage ? index + 1 : 0,
+          // 🔐 CONSTRAINT: Only first image can be catalog image (unique constraint per family_id)
+          is_catalog_image: (options.isCatalogImage && index === 0) || false,
+          catalog_priority: (options.isCatalogImage && index === 0) ? 1 : 0,
           applies_to_attributes: {}
         }
 
@@ -248,12 +243,11 @@ export class ImageUploadService extends BaseService {
     targetProductId: string
   ): Promise<ServiceResponse<ProductImageInsert[]>> {
     try {
-      // Get source images
+      // Get source images (no need to filter by is_active - hard delete removes them)
       const { data: sourceImages, error: fetchError } = await this.client
         .from('product_images')
         .select('*')
         .eq('product_id', sourceProductId)
-        .eq('is_active', true)
         .order('display_order')
 
       if (fetchError) {
@@ -300,9 +294,10 @@ export class ImageUploadService extends BaseService {
         color_group: img.color_group,
         design_group: img.design_group,
         applies_to_attributes: img.applies_to_attributes,
-        sharing_strategy: 'color', // Mark as shared by color
-        is_catalog_image: img.is_catalog_image,
-        catalog_priority: img.catalog_priority
+        sharing_strategy: 'by_color', // Mark as shared by color
+        // 🔐 CONSTRAINT: Only first copied image can be catalog image (unique constraint per family_id)
+        is_catalog_image: img.is_catalog_image && sourceImages.indexOf(img) === 0,
+        catalog_priority: (img.is_catalog_image && sourceImages.indexOf(img) === 0) ? 1 : 0
       }))
 
       // Insert copies
@@ -341,14 +336,14 @@ export class ImageUploadService extends BaseService {
   }
 
   /**
-   * Delete image from storage and database
+   * Delete image from storage and database (HARD DELETE - REAL ELIMINATION)
    */
   async deleteImage(imageId: string): Promise<ServiceResponse<boolean>> {
     try {
       // Get image record first
       const { data: imageRecord, error: fetchError } = await this.client
         .from('product_images')
-        .select('url')
+        .select('url, storage_path')
         .eq('id', imageId)
         .single()
 
@@ -363,34 +358,34 @@ export class ImageUploadService extends BaseService {
         }
       }
 
-      // Extract file path from URL
-      const filePath = this.extractFilePathFromUrl(imageRecord.url)
+      // Extract file path from URL or use storage_path
+      const filePath = imageRecord.storage_path || this.extractFilePathFromUrl(imageRecord.url)
       
-      // Delete from storage
-      const { error: storageError } = await this.client.storage
-        .from(this.BUCKET_NAME)
-        .remove([filePath])
-
-      // Mark as inactive in database (soft delete)
+      // 🗑️ HARD DELETE: Remove from database first
       const { error: dbError } = await this.client
         .from('product_images')
-        .update({ is_active: false })
+        .delete()
         .eq('id', imageId)
 
       if (dbError) {
         return {
           data: false,
           error: {
-            message: `Database update failed: ${dbError.message}`,
+            message: `Database deletion failed: ${dbError.message}`,
             timestamp: new Date().toISOString()
           },
           success: false
         }
       }
 
-      // Storage error is not critical if DB update succeeded
+      // 🗑️ HARD DELETE: Remove from storage
+      const { error: storageError } = await this.client.storage
+        .from(this.BUCKET_NAME)
+        .remove([filePath])
+
+      // Storage error is not critical if DB deletion succeeded
       if (storageError) {
-        console.warn('Storage deletion failed:', storageError)
+        console.warn('Storage deletion failed, but DB record removed:', storageError)
       }
 
       return {

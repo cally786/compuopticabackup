@@ -204,7 +204,7 @@ export class ProductVariantService extends BaseService {
       }
 
       const variantProduct = products.find(p => p.id === data.variant_product_id)
-      const parentProduct = products.find(p => p.id === data.parent_product_id)
+      let parentProduct = products.find(p => p.id === data.parent_product_id)
 
       if (!variantProduct || !parentProduct) {
         return { 
@@ -212,6 +212,33 @@ export class ProductVariantService extends BaseService {
           error: 'Could not identify products' 
         }
       }
+
+      // Get full parent product data to inherit all fields
+      const { data: fullParentData, error: parentError } = await this.client
+        .from('products')
+        .select('*')
+        .eq('id', data.parent_product_id)
+        .single()
+
+      if (parentError || !fullParentData) {
+        console.error('Error getting parent product:', parentError)
+        return { 
+          data: null, 
+          error: 'Could not get parent product details' 
+        }
+      }
+
+      parentProduct = fullParentData
+      
+      console.log('Full parent product data:', {
+        id: parentProduct.id,
+        name: parentProduct.name,
+        commercial_name: parentProduct.commercial_name,
+        category_id: parentProduct.category_id,
+        brand_id: parentProduct.brand_id,
+        short_description: parentProduct.short_description,
+        description: parentProduct.description
+      })
 
       // Validate business rules
       if (parentProduct.variant_type !== 'parent' && parentProduct.variant_type !== 'standalone') {
@@ -244,26 +271,177 @@ export class ProductVariantService extends BaseService {
 
       const position = data.position_in_variant || ((count || 0) + 1)
 
-      // Update the variant product
+      // Get full variant data to preserve certain fields
+      const { data: fullVariantData, error: variantError } = await this.client
+        .from('products')
+        .select('*')
+        .eq('id', data.variant_product_id)
+        .single()
+
+      if (variantError || !fullVariantData) {
+        console.error('Error getting variant product:', variantError)
+        return { 
+          data: null, 
+          error: 'Could not get variant product details' 
+        }
+      }
+      
+      console.log('Current variant data BEFORE update:', {
+        id: fullVariantData.id,
+        name: fullVariantData.name,
+        commercial_name: fullVariantData.commercial_name,
+        category_id: fullVariantData.category_id,
+        brand_id: fullVariantData.brand_id,
+        variant_type: fullVariantData.variant_type,
+        variant_parent_id: fullVariantData.variant_parent_id
+      })
+
+      // Update the variant product to inherit parent properties
       const updateData: ProductUpdate = {
         variant_parent_id: data.parent_product_id,
         variant_type: 'variant',
-        position_in_variant: position
+        position_in_variant: position,
+        // Inherit ALL parent properties for consistency
+        commercial_name: parentProduct.commercial_name || parentProduct.name,
+        name: parentProduct.commercial_name || parentProduct.name, // Also update name field
+        description: parentProduct.description,
+        short_description: parentProduct.short_description,
+        brand_id: parentProduct.brand_id,
+        category_id: parentProduct.category_id,
+        // Preserve variant's own SKU, price and stock
+        sku: fullVariantData.sku,
+        price_cents: fullVariantData.price_cents,
+        sale_price_cents: fullVariantData.sale_price_cents,
+        stock_quantity: fullVariantData.stock_quantity,
+        // Variant attributes default to color and size only
+        variant_attributes: data.variant_attributes || {
+          color: fullVariantData.variant_attributes?.color || null,
+          size: fullVariantData.variant_attributes?.size || null
+        }
       }
 
-      if (data.variant_attributes) {
-        updateData.variant_attributes = data.variant_attributes
-      }
+      console.log('Updating variant with parent data:', {
+        variantId: data.variant_product_id,
+        parentName: parentProduct.commercial_name || parentProduct.name,
+        parentCategory: parentProduct.category_id,
+        parentBrand: parentProduct.brand_id,
+        updateData
+      })
 
+      // First attempt: Update all fields at once
+      console.log('Attempting to update variant with data:', updateData)
+      
       const { data: updatedProduct, error } = await this.client
         .from('products')
         .update(updateData)
         .eq('id', data.variant_product_id)
         .select()
         .single()
+      
+      // If the first update succeeded but some fields didn't update, try again with just those fields
+      if (!error && updatedProduct) {
+        if (updatedProduct.commercial_name !== parentProduct.commercial_name ||
+            updatedProduct.category_id !== parentProduct.category_id ||
+            updatedProduct.brand_id !== parentProduct.brand_id) {
+          
+          console.warn('Some fields were not updated, attempting secondary update...')
+          
+          const secondaryUpdate = {
+            commercial_name: parentProduct.commercial_name,
+            name: parentProduct.commercial_name || parentProduct.name,
+            category_id: parentProduct.category_id,
+            brand_id: parentProduct.brand_id,
+            description: parentProduct.description,
+            short_description: parentProduct.short_description
+          }
+          
+          const { data: secondUpdate, error: secondError } = await this.client
+            .from('products')
+            .update(secondaryUpdate)
+            .eq('id', data.variant_product_id)
+            .select()
+            .single()
+          
+          if (!secondError && secondUpdate) {
+            console.log('Secondary update result:', secondUpdate)
+            return { data: secondUpdate, error: null }
+          }
+        }
+      }
 
       if (error) {
+        console.error('Error updating variant in database:', error)
         return { data: null, error: error.message }
+      }
+
+      console.log('Variant successfully updated in database:', {
+        id: updatedProduct.id,
+        name: updatedProduct.name,
+        commercial_name: updatedProduct.commercial_name,
+        category_id: updatedProduct.category_id,
+        brand_id: updatedProduct.brand_id,
+        variant_type: updatedProduct.variant_type,
+        variant_parent_id: updatedProduct.variant_parent_id
+      })
+
+      // 🖼️ CATALOG IMAGE MANAGEMENT: Disable catalog images when product becomes variant
+      try {
+        console.log('🖼️ Disabling catalog images for new variant...')
+        await this.client
+          .from('product_images')
+          .update({ 
+            is_catalog_image: false,
+            catalog_priority: 0 
+          })
+          .eq('product_id', data.variant_product_id)
+          .eq('is_catalog_image', true)
+
+        console.log('✅ Catalog images disabled for variant product')
+      } catch (error) {
+        console.warn('⚠️ Could not disable catalog images:', error)
+      }
+
+      // Verify the update was successful by fetching the product again
+      const { data: verifyData, error: verifyError } = await this.client
+        .from('products')
+        .select('*')
+        .eq('id', data.variant_product_id)
+        .single()
+
+      if (!verifyError && verifyData) {
+        console.log('Database verification - Variant data AFTER update:', {
+          id: verifyData.id,
+          name: verifyData.name,
+          commercial_name: verifyData.commercial_name,
+          category_id: verifyData.category_id,
+          brand_id: verifyData.brand_id,
+          variant_type: verifyData.variant_type,
+          variant_parent_id: verifyData.variant_parent_id,
+          short_description: verifyData.short_description,
+          description: verifyData.description
+        })
+        
+        // Check if the values actually changed
+        if (verifyData.commercial_name !== parentProduct.commercial_name) {
+          console.warn('⚠️ WARNING: Commercial name was not updated!', {
+            expected: parentProduct.commercial_name,
+            actual: verifyData.commercial_name
+          })
+        }
+        if (verifyData.category_id !== parentProduct.category_id) {
+          console.warn('⚠️ WARNING: Category was not updated!', {
+            expected: parentProduct.category_id,
+            actual: verifyData.category_id
+          })
+        }
+        if (verifyData.brand_id !== parentProduct.brand_id) {
+          console.warn('⚠️ WARNING: Brand was not updated!', {
+            expected: parentProduct.brand_id,
+            actual: verifyData.brand_id
+          })
+        }
+      } else {
+        console.error('Could not verify update:', verifyError)
       }
 
       return { data: updatedProduct, error: null }
@@ -293,6 +471,57 @@ export class ProductVariantService extends BaseService {
 
       if (error) {
         return { data: null, error: error.message }
+      }
+
+      // 🖼️ CATALOG IMAGE MANAGEMENT: Re-enable catalog images when product becomes standalone
+      try {
+        console.log('🖼️ Re-enabling catalog images for newly standalone product...')
+        
+        // Get the first (primary) image to make it catalog image
+        const { data: primaryImage, error: imageError } = await this.client
+          .from('product_images')
+          .select('id')
+          .eq('product_id', variantId)
+          .eq('is_primary', true)
+          .single()
+
+        if (!imageError && primaryImage) {
+          await this.client
+            .from('product_images')
+            .update({ 
+              is_catalog_image: true,
+              catalog_priority: 1 
+            })
+            .eq('id', primaryImage.id)
+
+          console.log('✅ Primary image re-enabled as catalog image')
+        } else {
+          // If no primary image, enable the first image found
+          const { data: firstImage, error: firstImageError } = await this.client
+            .from('product_images')
+            .select('id')
+            .eq('product_id', variantId)
+            .order('display_order')
+            .limit(1)
+            .single()
+
+          if (!firstImageError && firstImage) {
+            await this.client
+              .from('product_images')
+              .update({ 
+                is_catalog_image: true,
+                catalog_priority: 1,
+                is_primary: true // Also make it primary
+              })
+              .eq('id', firstImage.id)
+
+            console.log('✅ First image set as primary and catalog image')
+          } else {
+            console.log('ℹ️ No images found for newly standalone product')
+          }
+        }
+      } catch (error) {
+        console.warn('⚠️ Could not re-enable catalog images:', error)
       }
 
       return { data, error: null }

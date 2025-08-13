@@ -8,16 +8,40 @@ import type {
   SortConfig,
   InventoryStats
 } from '../types/inventory'
-import { 
-  calculateInventoryStats,
-  matchesSearch,
-  getStockLevel
-} from '../utils/inventoryUtils'
+import { inventoryService } from '../services'
 
-// Mock data loader - would be replaced with actual API calls
+// Load real data from Supabase
 const loadInventoryData = async () => {
-  // This function contains the mock data from the original component
-  // In production, this would be actual API calls
+  try {
+    const [itemsResult, movementsResult, alertsResult] = await Promise.all([
+      inventoryService.getInventoryItems(),
+      inventoryService.getInventoryMovements(),
+      inventoryService.getStockAlerts()
+    ])
+
+    if (!itemsResult.success) {
+      throw new Error(itemsResult.error?.message || 'Error loading inventory items')
+    }
+    if (!movementsResult.success) {
+      throw new Error(movementsResult.error?.message || 'Error loading movements')
+    }
+    if (!alertsResult.success) {
+      throw new Error(alertsResult.error?.message || 'Error loading alerts')
+    }
+
+    return {
+      inventoryItems: itemsResult.data || [],
+      movements: movementsResult.data || [],
+      alerts: alertsResult.data || []
+    }
+  } catch (error) {
+    console.error('Error loading inventory data:', error)
+    throw error
+  }
+}
+
+// Fallback mock data in case of connection issues
+const getFallbackData = () => {
   const mockInventoryItems: InventoryItem[] = [
     {
       id: "inv-001",
@@ -310,13 +334,23 @@ export const useInventory = () => {
       try {
         setLoading(true)
         setError(null)
+        
+        // Try to load real data first
         const data = await loadInventoryData()
         setInventoryItems(data.inventoryItems)
         setMovements(data.movements)
         setAlerts(data.alerts)
-      } catch (err) {
-        setError('Error al cargar datos de inventario')
-        toast.error('Error al cargar datos de inventario')
+      } catch (err: any) {
+        console.warn('Failed to load real inventory data, using fallback:', err)
+        
+        // Use fallback data if real data fails
+        const fallbackData = getFallbackData()
+        setInventoryItems(fallbackData.inventoryItems)
+        setMovements(fallbackData.movements)
+        setAlerts(fallbackData.alerts)
+        
+        setError('Usando datos de prueba - Error al conectar con la base de datos')
+        toast.error('Usando datos de prueba - Error al conectar con la base de datos')
       } finally {
         setLoading(false)
       }
@@ -327,16 +361,74 @@ export const useInventory = () => {
 
   const acknowledgeAlert = async (alertId: string) => {
     try {
-      setAlerts(prev => prev.map(alert => 
-        alert.id === alertId ? { ...alert, acknowledged: true } : alert
-      ))
-      toast.success('Alerta reconocida')
-    } catch (error) {
-      toast.error('Error al reconocer alerta')
+      const result = await inventoryService.acknowledgeAlert(alertId)
+      
+      if (result.success) {
+        setAlerts(prev => prev.map(alert => 
+          alert.id === alertId ? { ...alert, acknowledged: true } : alert
+        ))
+        toast.success('Alerta reconocida')
+      } else {
+        throw new Error(result.error?.message || 'Error al reconocer alerta')
+      }
+    } catch (error: any) {
+      console.error('Error acknowledging alert:', error)
+      toast.error(error.message || 'Error al reconocer alerta')
     }
   }
 
-  const stats = useMemo(() => calculateInventoryStats(inventoryItems), [inventoryItems])
+  const [stats, setStats] = useState<InventoryStats>({
+    totalProducts: 0,
+    totalValue: 0,
+    lowStockItems: 0,
+    outOfStockItems: 0,
+    inStockItems: 0,
+    totalQuantity: 0,
+    averageStockLevel: 0
+  })
+
+  // Calculate stats when inventory items change
+  useEffect(() => {
+    const calculateStats = async () => {
+      if (inventoryItems.length > 0) {
+        try {
+          const result = await inventoryService.getInventoryStats()
+          if (result.success && result.data) {
+            setStats(result.data)
+          } else {
+            // Fallback to local calculation
+            const localStats = {
+              totalProducts: inventoryItems.length,
+              totalValue: inventoryItems.reduce((sum, item) => sum + item.totalValue, 0),
+              lowStockItems: inventoryItems.filter(item => item.currentStock <= item.minStock).length,
+              outOfStockItems: inventoryItems.filter(item => item.currentStock === 0).length,
+              inStockItems: inventoryItems.filter(item => item.currentStock > item.minStock).length,
+              totalQuantity: inventoryItems.reduce((sum, item) => sum + item.currentStock, 0),
+              averageStockLevel: inventoryItems.length > 0 ? 
+                inventoryItems.reduce((sum, item) => sum + item.currentStock, 0) / inventoryItems.length : 0
+            }
+            setStats(localStats)
+          }
+        } catch (error) {
+          console.error('Error calculating stats:', error)
+          // Use local calculation as fallback
+          const localStats = {
+            totalProducts: inventoryItems.length,
+            totalValue: inventoryItems.reduce((sum, item) => sum + item.totalValue, 0),
+            lowStockItems: inventoryItems.filter(item => item.currentStock <= item.minStock).length,
+            outOfStockItems: inventoryItems.filter(item => item.currentStock === 0).length,
+            inStockItems: inventoryItems.filter(item => item.currentStock > item.minStock).length,
+            totalQuantity: inventoryItems.reduce((sum, item) => sum + item.currentStock, 0),
+            averageStockLevel: inventoryItems.length > 0 ? 
+              inventoryItems.reduce((sum, item) => sum + item.currentStock, 0) / inventoryItems.length : 0
+          }
+          setStats(localStats)
+        }
+      }
+    }
+
+    calculateStats()
+  }, [inventoryItems])
 
   return {
     inventoryItems,

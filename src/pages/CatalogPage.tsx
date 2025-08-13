@@ -4,9 +4,10 @@ import { useCartStore } from '../stores/cartStore'
 import { toast } from 'react-hot-toast'
 import { useCatalog, type CatalogProduct } from '../hooks/useCatalog'
 import { FilterPanel } from '../components/features/FilterPanel'
-import { CatalogProductCard } from '../components/features/CatalogProductCard'
+import { EnhancedCatalogCard } from '../components/features/EnhancedCatalogCard'
 import { PaginationControls } from '../components/features/PaginationControls'
 import { CatalogToolbar } from '../components/features/CatalogToolbar'
+import type { ProductWithRelations } from '../services/supabase'
 
 const CatalogPage: React.FC = () => {
   const { addItem, isLoading: cartLoading } = useCartStore()
@@ -33,31 +34,41 @@ const CatalogPage: React.FC = () => {
     clearFilters
   } = useCatalog()
 
-  // Convert CatalogProduct to ProductWithRelations format for cart
-  const convertToCartProduct = useCallback((catalogProduct: CatalogProduct) => {
+  // Convert CatalogProduct and optional variant to ProductWithRelations format for cart
+  const convertToCartProduct = useCallback((catalogProduct: CatalogProduct, variant?: ProductWithRelations) => {
+    // Use variant data if provided, otherwise use catalog product data
+    const productToAdd = variant || catalogProduct;
+    
     return {
-      id: catalogProduct.id,
-      name: catalogProduct.name,
-      slug: catalogProduct.slug,
-      price_cents: catalogProduct.price_cents,
-      sale_price_cents: catalogProduct.sale_price_cents,
-      brand: catalogProduct.brand_name,
-      category: catalogProduct.category_name,
-      brands: { name: catalogProduct.brand_name },
-      categories: { name: catalogProduct.category_name },
-      product_images: catalogProduct.images?.map(img => ({ image_url: img.url })) || [{ image_url: '/api/placeholder/400/400' }],
-      track_inventory: catalogProduct.track_inventory,
-      stock_quantity: catalogProduct.stock_quantity
+      id: productToAdd.id,
+      name: productToAdd.name || productToAdd.display_name || catalogProduct.name,
+      slug: productToAdd.slug || catalogProduct.slug,
+      price_cents: productToAdd.price_cents || catalogProduct.price_cents,
+      sale_price_cents: productToAdd.sale_price_cents || catalogProduct.sale_price_cents,
+      brand: variant?.brand?.name || catalogProduct.brand_name,
+      category: variant?.category?.name || catalogProduct.category_name,
+      brands: { name: variant?.brand?.name || catalogProduct.brand_name },
+      categories: { name: variant?.category?.name || catalogProduct.category_name },
+      product_images: variant?.product_images?.map(img => ({ image_url: img.url })) || 
+                     catalogProduct.images?.map(img => ({ image_url: img.url })) || 
+                     [{ image_url: '/api/placeholder/400/400' }],
+      track_inventory: variant?.track_inventory ?? catalogProduct.track_inventory,
+      stock_quantity: variant?.stock_quantity ?? catalogProduct.stock_quantity
     };
   }, []);
 
-  // Memoized add to cart handler
-  const handleAddToCart = useCallback(async (catalogProduct: CatalogProduct) => {
+  // Enhanced add to cart handler for variants
+  const handleAddToCart = useCallback(async (catalogProduct: CatalogProduct, variant?: ProductWithRelations) => {
     try {
-      const cartProduct = convertToCartProduct(catalogProduct);
+      const cartProduct = convertToCartProduct(catalogProduct, variant);
       const success = await addItem(cartProduct, 1);
+      
+      const productName = variant ? 
+        (variant.commercial_name || variant.display_name || variant.name) : 
+        catalogProduct.name;
+      
       if (success) {
-        toast.success(`${catalogProduct.name} agregado al carrito`);
+        toast.success(`${productName} agregado al carrito`);
       } else {
         toast.error('Error al agregar producto al carrito');
       }
@@ -171,7 +182,7 @@ const CatalogPage: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredProducts.map((product) => (
-                  <CatalogProductCard
+                  <EnhancedCatalogCard
                     key={product.id}
                     product={product}
                     onAddToCart={handleAddToCart}

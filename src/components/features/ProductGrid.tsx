@@ -26,24 +26,55 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
     clearError
   } = useProductStore()
 
-  const observer = useRef<IntersectionObserver>()
+  const observer = useRef<IntersectionObserver | null>(null)
+  
+  // Cleanup observer on unmount to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      if (observer.current) {
+        observer.current.disconnect()
+        observer.current = null
+      }
+    }
+  }, [])
+  
   const lastProductElementRef = useCallback((node: HTMLDivElement) => {
     if (isLoading) return
-    if (observer.current) observer.current.disconnect()
     
-    observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore && enableInfiniteScroll) {
-        loadMore()
-      }
-    })
+    // Disconnect previous observer
+    if (observer.current) {
+      observer.current.disconnect()
+    }
     
-    if (node) observer.current.observe(node)
+    // Only create new observer if we have a node and infinite scroll is enabled
+    if (node && enableInfiniteScroll) {
+      observer.current = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting && hasMore) {
+            loadMore()
+          }
+        },
+        {
+          rootMargin: '100px', // Load more when element is 100px from viewport
+          threshold: 0.1
+        }
+      )
+      
+      observer.current.observe(node)
+    }
   }, [isLoading, hasMore, enableInfiniteScroll, loadMore])
 
   useEffect(() => {
     // Load products on mount if none exist
     if (products.length === 0 && !isLoading) {
       loadProducts(true)
+    }
+    
+    // Cleanup function to disconnect observer when products change
+    return () => {
+      if (observer.current) {
+        observer.current.disconnect()
+      }
     }
   }, [])
 

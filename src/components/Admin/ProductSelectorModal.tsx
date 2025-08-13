@@ -34,7 +34,6 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('')
   const [products, setProducts] = useState<ProductWithRelations[]>([])
   const [selectedProduct, setSelectedProduct] = useState<ProductWithRelations | null>(null)
-  const [associationMode, setAssociationMode] = useState<'as-parent' | 'as-variant'>('as-parent')
 
   // Load products when modal opens
   useEffect(() => {
@@ -83,9 +82,9 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
     if (!selectedProduct) return
 
     if (mode === 'select-for-association') {
-      // For association mode, we need to determine who becomes parent
-      const isParent = associationMode === 'as-parent'
-      onProductSelected(selectedProduct, isParent)
+      // For association mode, current product is always the parent,
+      // selected product becomes the variant
+      onProductSelected(selectedProduct, false)
     } else {
       // For parent selection mode
       onProductSelected(selectedProduct, true)
@@ -98,8 +97,8 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden">
-        <div className="flex items-center justify-between p-6 border-b">
+      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between p-6 border-b flex-shrink-0">
           <h2 className="text-xl font-semibold text-gray-900">
             {title}
           </h2>
@@ -111,7 +110,7 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6">
+        <div className="flex-1 overflow-y-auto p-6">
           {/* Search */}
           <div className="relative mb-6">
             <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
@@ -124,43 +123,17 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
             />
           </div>
 
-          {/* Association Mode Selection (only for association mode) */}
+          {/* Info message for association mode */}
           {mode === 'select-for-association' && (
-            <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-              <h3 className="font-medium text-yellow-800 mb-3">
-                ¿Cómo quieres asociar los productos?
-              </h3>
-              <div className="space-y-2">
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    value="as-parent"
-                    checked={associationMode === 'as-parent'}
-                    onChange={(e) => setAssociationMode(e.target.value as 'as-parent' | 'as-variant')}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span className="ml-2 text-sm text-gray-700">
-                    El producto seleccionado será el <strong>producto padre</strong>, el actual será la variante
-                  </span>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    value="as-variant"
-                    checked={associationMode === 'as-variant'}
-                    onChange={(e) => setAssociationMode(e.target.value as 'as-parent' | 'as-variant')}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span className="ml-2 text-sm text-gray-700">
-                    El producto actual será el <strong>producto padre</strong>, el seleccionado será la variante
-                  </span>
-                </label>
-              </div>
+            <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <p className="text-sm text-blue-800">
+                Selecciona los productos que quieres asociar como variantes. El producto actual será el <strong>producto padre</strong>.
+              </p>
             </div>
           )}
 
           {/* Products List */}
-          <div className="max-h-96 overflow-y-auto border border-gray-200 rounded-lg">
+          <div className="max-h-[400px] overflow-y-auto border border-gray-200 rounded-lg">
             {loading ? (
               <div className="p-8 text-center">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
@@ -224,8 +197,8 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex justify-end space-x-3 p-6 border-t bg-gray-50">
+        {/* Actions - Always visible at bottom */}
+        <div className="flex justify-end space-x-3 p-6 border-t bg-gray-50 flex-shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -239,7 +212,7 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
             disabled={!selectedProduct}
             className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Seleccionar Producto
+            Guardar Selección
           </button>
         </div>
       </div>

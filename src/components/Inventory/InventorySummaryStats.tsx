@@ -13,24 +13,35 @@ interface InventorySummaryStatsProps {
 }
 
 const InventorySummaryStats: React.FC<InventorySummaryStatsProps> = ({ stats }) => {
+  // Safe access to stats with fallbacks
+  const safeStats = {
+    totalValue: stats?.totalValue || 0,
+    totalProducts: stats?.totalProducts || 0,
+    lowStockItems: stats?.lowStockItems || 0,
+    outOfStockItems: stats?.outOfStockItems || 0,
+    inStockItems: stats?.inStockItems || 0,
+    totalQuantity: stats?.totalQuantity || 0,
+    averageStockLevel: stats?.averageStockLevel || 0
+  }
+
   const statCards = [
     {
       title: 'Valor Total Inventario',
-      value: formatCurrency(stats.totalValue),
+      value: formatCurrency(safeStats.totalValue),
       icon: CubeIcon,
       bgColor: 'bg-green-100',
       iconColor: 'text-green-600'
     },
     {
       title: 'Total Productos',
-      value: stats.totalProducts.toString(),
+      value: safeStats.totalProducts.toString(),
       icon: ChartBarIcon,
       bgColor: 'bg-blue-100',
       iconColor: 'text-blue-600'
     },
     {
       title: 'Stock Bajo',
-      value: stats.lowStockCount.toString(),
+      value: safeStats.lowStockItems.toString(),
       icon: ExclamationTriangleIcon,
       bgColor: 'bg-yellow-100',
       iconColor: 'text-yellow-600',
@@ -38,7 +49,7 @@ const InventorySummaryStats: React.FC<InventorySummaryStatsProps> = ({ stats }) 
     },
     {
       title: 'Agotados',
-      value: stats.outStockCount.toString(),
+      value: safeStats.outOfStockItems.toString(),
       icon: XCircleIcon,
       bgColor: 'bg-red-100',
       iconColor: 'text-red-600',

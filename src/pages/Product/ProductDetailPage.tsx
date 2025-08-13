@@ -14,6 +14,7 @@ import { ProductImageGallery } from '../../components/features/ProductImageGalle
 import { ProductSpecifications } from '../../components/features/ProductSpecifications'
 import { ProductCard } from '../../components/features/ProductCard'
 import { useProductStore, useCartStore } from '../../stores'
+import { getMaterialDisplayText } from '../../types/database-products-materials'
 // Temporarily disabled for debugging
 // import { useSEOAEOUltrathink } from '../../hooks/useSEOAEOUltrathink'
 
@@ -334,7 +335,9 @@ export const ProductDetailPage: React.FC = () => {
                   <div>
                     <dt className="text-xs text-gray-500 uppercase tracking-wide">Material</dt>
                     <dd className="text-sm font-medium text-gray-900 capitalize">
-                      {product.specifications.material}
+                      {typeof product.specifications.material === 'string' 
+                        ? product.specifications.material 
+                        : getMaterialDisplayText(product.specifications.material)}
                     </dd>
                   </div>
                 )}
@@ -562,7 +565,9 @@ export const ProductDetailPage: React.FC = () => {
             <p>Forma {product.specifications.forma}</p>
           )}
           {product.specifications?.material && (
-            <p>Material {product.specifications.material}</p>
+            <p>Material {typeof product.specifications.material === 'string' 
+              ? product.specifications.material 
+              : getMaterialDisplayText(product.specifications.material)}</p>
           )}
         </div>
       </div>

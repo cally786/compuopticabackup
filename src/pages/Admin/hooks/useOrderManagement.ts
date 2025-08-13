@@ -6,140 +6,8 @@ import { toast } from 'react-hot-toast'
 import type { AdminOrder, OrderFilters, SortConfig, OrderStats } from '../types/OrderTypes'
 import { calculateOrderStats } from '../utils/OrderUtils'
 
-// Mock data service - in real implementation, this would use MCP Supabase calls
-const mockOrderService = {
-  async fetchOrders(): Promise<AdminOrder[]> {
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 500))
-    
-    return [
-      {
-        id: "order-001",
-        orderNumber: "ORD-2025-001234",
-        customer: {
-          id: "customer-001",
-          name: "María González Pérez",
-          email: "maria.gonzalez@email.com",
-          phone: "+57 300 123 4567",
-          address: {
-            street: "Carrera 15 #85-42, Apartamento 501",
-            city: "Bogotá",
-            department: "Cundinamarca",
-            zipCode: "110221"
-          }
-        },
-        items: [
-          {
-            id: "item-001",
-            productId: "352714fd-ad96-4c72-afb3-f3ebf01662a4",
-            productName: "Ray-Ban Aviator Classic RB3025",
-            productBrand: "Ray-Ban",
-            productImage: "https://cdn.compuoptica.co/images/rayban-aviator-classic-rb3025-front.jpg",
-            quantity: 1,
-            unitPrice: 32000000,
-            totalPrice: 32000000
-          }
-        ],
-        status: "pending",
-        paymentStatus: "paid",
-        paymentMethod: "wompi",
-        subtotal: 32000000,
-        shipping: 1500000,
-        tax: 6080000,
-        total: 39580000,
-        createdAt: "2025-01-26T10:30:00Z",
-        updatedAt: "2025-01-26T10:30:00Z",
-        notes: "Cliente solicitó entrega en horario de oficina"
-      },
-      {
-        id: "order-002",
-        orderNumber: "ORD-2025-001233",
-        customer: {
-          id: "customer-002",
-          name: "Carlos Rodríguez Silva",
-          email: "carlos.rodriguez@empresa.com",
-          phone: "+57 301 987 6543",
-          address: {
-            street: "Calle 100 #11A-27, Oficina 8B",
-            city: "Medellín",
-            department: "Antioquia",
-            zipCode: "050021"
-          }
-        },
-        items: [
-          {
-            id: "item-003",
-            productId: "0cc34957-9586-43db-b8a5-2a44af2f56a9",
-            productName: "Tom Ford Dimitry TF334",
-            productBrand: "Tom Ford",
-            productImage: "https://cdn.compuoptica.co/images/tomford-dimitry-tf334-front.jpg",
-            quantity: 1,
-            unitPrice: 67500000,
-            totalPrice: 67500000
-          }
-        ],
-        status: "processing",
-        paymentStatus: "paid",
-        paymentMethod: "wompi",
-        subtotal: 67500000,
-        shipping: 2000000,
-        tax: 12825000,
-        total: 82325000,
-        createdAt: "2025-01-26T09:15:00Z",
-        updatedAt: "2025-01-26T11:45:00Z",
-        notes: "Pedido urgente - envío express solicitado"
-      },
-      {
-        id: "order-003",
-        orderNumber: "ORD-2025-001232",
-        customer: {
-          id: "customer-003",
-          name: "Ana Sofía Martínez",
-          email: "ana.martinez@gmail.com",
-          phone: "+57 302 456 7890",
-          address: {
-            street: "Transversal 45 #22-18",
-            city: "Cali",
-            department: "Valle del Cauca",
-            zipCode: "760042"
-          }
-        },
-        items: [
-          {
-            id: "item-004",
-            productId: "513dff26-5ed4-4b7b-978d-c9892bb49520",
-            productName: "Ray-Ban Wayfarer Classic RB2140",
-            productBrand: "Ray-Ban",
-            productImage: "https://cdn.compuoptica.co/images/rayban-wayfarer-classic-rb2140-front.jpg",
-            quantity: 1,
-            unitPrice: 29500000,
-            totalPrice: 29500000
-          }
-        ],
-        status: "delivered",
-        paymentStatus: "paid",
-        paymentMethod: "wompi",
-        subtotal: 29500000,
-        shipping: 1500000,
-        tax: 5605000,
-        total: 36605000,
-        createdAt: "2025-01-26T08:45:00Z",
-        updatedAt: "2025-01-26T16:20:00Z",
-        trackingNumber: "TCC987654321",
-        shippingCarrier: "TCC (Coordinadora)",
-        estimatedDelivery: "2025-01-28T18:00:00Z",
-        deliveredAt: "2025-01-26T16:20:00Z",
-        notes: "Paquete enviado con seguimiento"
-      }
-    ]
-  },
-
-  async updateOrderStatus(orderId: string, newStatus: AdminOrder['status']): Promise<void> {
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 300))
-    // In real implementation, this would be an MCP call to Supabase
-  }
-}
+// Real order service using Supabase
+import { orderService } from '../../../services'
 
 interface UseOrderManagementOptions {
   initialItemsPerPage?: number
@@ -180,8 +48,12 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
     try {
       setLoading(true)
       setError(null)
-      const fetchedOrders = await mockOrderService.fetchOrders()
-      setOrders(fetchedOrders)
+      const result = await orderService.getOrders()
+      if (result.success && result.data) {
+        setOrders(result.data)
+      } else {
+        throw new Error(result.error?.message || 'Error fetching orders')
+      }
     } catch (err) {
       setError('Error al cargar pedidos')
       toast.error('Error al cargar pedidos')
@@ -197,6 +69,7 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
 
   // Filter and sort orders
   const filteredAndSortedOrders = useMemo(() => {
+    if (!Array.isArray(orders)) return []
     let filtered = [...orders]
 
     // Apply text search
@@ -317,7 +190,10 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
 
   const handleStatusUpdate = useCallback(async (orderId: string, newStatus: AdminOrder['status']) => {
     try {
-      await mockOrderService.updateOrderStatus(orderId, newStatus)
+      const result = await orderService.updateOrderStatus(orderId, newStatus)
+      if (!result.success) {
+        throw new Error(result.error?.message || 'Error updating order status')
+      }
       
       setOrders(prev => prev.map(order => 
         order.id === orderId 
@@ -334,7 +210,11 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
   const handleBulkStatusUpdate = useCallback(async (orderIds: string[], newStatus: AdminOrder['status']) => {
     try {
       // Update all orders in parallel
-      await Promise.all(orderIds.map(id => mockOrderService.updateOrderStatus(id, newStatus)))
+      const results = await Promise.all(orderIds.map(id => orderService.updateOrderStatus(id, newStatus)))
+      const failures = results.filter(r => !r.success)
+      if (failures.length > 0) {
+        throw new Error(`Failed to update ${failures.length} orders`)
+      }
       
       setOrders(prev => prev.map(order => 
         orderIds.includes(order.id)

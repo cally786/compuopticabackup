@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { toast } from 'react-hot-toast'
 import emailService from '../services/emailService'
+import { emailCampaignService } from '../services/EmailCampaignService'
 import type { 
   EmailStats, 
   EmailCampaign, 
@@ -12,10 +13,6 @@ import type {
   TimeRange,
   EmailSettings 
 } from '../types/email'
-import { 
-  generateMockCampaigns, 
-  generateMockEmailLogs 
-} from '../utils/emailUtils'
 
 // Main hook for email management data
 export const useEmailManagement = (initialTimeRange: TimeRange = '30d') => {
@@ -27,25 +24,63 @@ export const useEmailManagement = (initialTimeRange: TimeRange = '30d') => {
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([])
   const [templates, setTemplates] = useState<EmailTemplate[]>([])
   const [emailLogs, setEmailLogs] = useState<EmailLog[]>([])
+  const [emailPerformanceByType, setEmailPerformanceByType] = useState<{
+    orderConfirmations: { deliveryRate: number; total: number }
+    shippingNotifications: { deliveryRate: number; total: number }
+    marketing: { openRate: number; total: number }
+    newsletters: { clickRate: number; total: number }
+  } | null>(null)
 
   // Load email data
   const loadEmailData = useCallback(async () => {
     setLoading(true)
     try {
       // Load in parallel for better performance
-      const [stats, templatesData] = await Promise.all([
-        emailService.getEmailStats(selectedTimeRange),
-        emailService.getEmailTemplates()
+      const [statsResult, templatesData, campaignsResult, logsResult, performanceResult] = await Promise.all([
+        emailCampaignService.getEmailStats(selectedTimeRange),
+        emailService.getEmailTemplates(),
+        emailCampaignService.getEmailCampaigns(),
+        emailCampaignService.getEmailLogs(100),
+        emailCampaignService.getEmailPerformanceByType(selectedTimeRange)
       ])
 
-      setEmailStats(stats)
+      // Set stats data
+      if (statsResult.success && statsResult.data) {
+        setEmailStats(statsResult.data)
+      } else {
+        console.warn('Failed to load email stats:', statsResult.error)
+        setEmailStats(null)
+      }
+
+      // Set templates data (using existing service)
       setTemplates(templatesData)
       
-      // Load mock data for campaigns and logs
-      setCampaigns(generateMockCampaigns())
-      setEmailLogs(generateMockEmailLogs())
+      // Set real campaigns data
+      if (campaignsResult.success && campaignsResult.data) {
+        setCampaigns(campaignsResult.data)
+      } else {
+        console.warn('Failed to load campaigns:', campaignsResult.error)
+        setCampaigns([])
+      }
+
+      // Set real logs data
+      if (logsResult.success && logsResult.data) {
+        setEmailLogs(logsResult.data)
+      } else {
+        console.warn('Failed to load email logs:', logsResult.error)
+        setEmailLogs([])
+      }
+
+      // Set performance by type data
+      if (performanceResult.success && performanceResult.data) {
+        setEmailPerformanceByType(performanceResult.data)
+      } else {
+        console.warn('Failed to load email performance by type:', performanceResult.error)
+        setEmailPerformanceByType(null)
+      }
       
     } catch (error) {
+      console.error('Error loading email data:', error)
       toast.error('Error al cargar datos de email')
     } finally {
       setLoading(false)
@@ -60,27 +95,41 @@ export const useEmailManagement = (initialTimeRange: TimeRange = '30d') => {
   // Campaign management actions
   const handlePauseCampaign = useCallback(async (campaignId: string) => {
     try {
-      setCampaigns(prev => prev.map(campaign => 
-        campaign.id === campaignId 
-          ? { ...campaign, status: 'paused' }
-          : campaign
-      ))
-      toast.success('Campaña pausada')
-    } catch (error) {
-      toast.error('Error al pausar campaña')
+      const result = await emailCampaignService.updateCampaignStatus(campaignId, 'paused')
+      
+      if (result.success) {
+        setCampaigns(prev => prev.map(campaign => 
+          campaign.id === campaignId 
+            ? { ...campaign, status: 'paused' }
+            : campaign
+        ))
+        toast.success('Campaña pausada')
+      } else {
+        throw new Error(result.error?.message || 'Error al pausar campaña')
+      }
+    } catch (error: any) {
+      console.error('Error pausing campaign:', error)
+      toast.error(error.message || 'Error al pausar campaña')
     }
   }, [])
 
   const handleResumeCampaign = useCallback(async (campaignId: string) => {
     try {
-      setCampaigns(prev => prev.map(campaign => 
-        campaign.id === campaignId 
-          ? { ...campaign, status: 'sending' }
-          : campaign
-      ))
-      toast.success('Campaña reanudada')
-    } catch (error) {
-      toast.error('Error al reanudar campaña')
+      const result = await emailCampaignService.updateCampaignStatus(campaignId, 'sending')
+      
+      if (result.success) {
+        setCampaigns(prev => prev.map(campaign => 
+          campaign.id === campaignId 
+            ? { ...campaign, status: 'sending' }
+            : campaign
+        ))
+        toast.success('Campaña reanudada')
+      } else {
+        throw new Error(result.error?.message || 'Error al reanudar campaña')
+      }
+    } catch (error: any) {
+      console.error('Error resuming campaign:', error)
+      toast.error(error.message || 'Error al reanudar campaña')
     }
   }, [])
 
@@ -101,6 +150,7 @@ export const useEmailManagement = (initialTimeRange: TimeRange = '30d') => {
     campaigns,
     templates,
     emailLogs,
+    emailPerformanceByType,
     
     // Actions
     setSelectedTimeRange,

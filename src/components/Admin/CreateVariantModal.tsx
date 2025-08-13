@@ -39,35 +39,39 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
   const [loadingVariants, setLoadingVariants] = useState(false)
   const [selectedVariantToCopy, setSelectedVariantToCopy] = useState<string>('')
   const [copyImages, setCopyImages] = useState(false)
+  const [copyFromParent, setCopyFromParent] = useState(false)
   const [uploadedImages, setUploadedImages] = useState<ImageFile[]>([])
   const [showImageUpload, setShowImageUpload] = useState(false)
-  const [formData, setFormData] = useState({
-    technical_name: '',
-    // ✅ El nombre comercial se hereda automáticamente y NO se puede editar
-    commercial_name: parentProduct.commercial_name || parentProduct.name,
-    // ✅ Descripción y características se heredan automáticamente
-    description: parentProduct.description || '',
-    short_description: parentProduct.short_description || '',
-    price_cents: parentProduct.price_cents,
-    sale_price_cents: parentProduct.sale_price_cents,
-    sku: '',
-    stock_quantity: 0,
-    variant_attributes: {
-      color: '',
-      size: '',
-      // ✅ Material se hereda del producto padre si no se especifica
-      material: (parentProduct.variant_attributes as VariantAttributes)?.material || '',
-      // ✅ Soporte para múltiples materiales
-      material_composition: (() => {
-        const parentAttrs = parentProduct.variant_attributes as VariantAttributes & { material_composition?: MaterialComposition }
-        if (parentAttrs?.material_composition) {
-          return parentAttrs.material_composition
-        } else if (parentAttrs?.material) {
-          return createMaterialComposition(parentAttrs.material)
-        }
-        return null
-      })(),
-      style: (parentProduct.variant_attributes as VariantAttributes)?.style || ''
+  // 🔄 Initialize form data with inheritance from parent product
+  const [formData, setFormData] = useState(() => {
+    const parentAttrs = (parentProduct.variant_attributes as VariantAttributes & { material_composition?: MaterialComposition }) || {}
+    
+    return {
+      technical_name: '',
+      // ✅ El nombre comercial se hereda automáticamente y NO se puede editar
+      commercial_name: parentProduct.commercial_name || parentProduct.name,
+      // ✅ Descripción y características se heredan automáticamente
+      description: parentProduct.description || '',
+      short_description: parentProduct.short_description || '',
+      price_cents: parentProduct.price_cents,
+      sale_price_cents: parentProduct.sale_price_cents,
+      sku: '',
+      stock_quantity: 0,
+      variant_attributes: {
+        // 🧬 INHERIT from parent: Keep parent's values as defaults but allow user to override
+        color: parentAttrs.color || '',
+        size: parentAttrs.size || '',
+        material: parentAttrs.material || '',
+        material_composition: (() => {
+          if (parentAttrs.material_composition) {
+            return parentAttrs.material_composition
+          } else if (parentAttrs.material) {
+            return createMaterialComposition(parentAttrs.material)
+          }
+          return null
+        })(),
+        style: parentAttrs.style || ''
+      }
     }
   })
 
@@ -75,6 +79,11 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       loadExistingVariants()
+      
+      // 🔄 Auto-enable parent image inheritance if parent has images
+      if (parentProduct.product_images && parentProduct.product_images.length > 0) {
+        setCopyFromParent(true)
+      }
     }
   }, [isOpen, parentProduct.id])
 
@@ -156,15 +165,45 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
     setSelectedVariantToCopy('')
   }
 
-  // 🖼️ Gestionar copia de imágenes (para implementar después)
+  // 🧬 Heredar todos los atributos del producto padre
+  const inheritFromParent = () => {
+    const parentAttrs = (parentProduct.variant_attributes as VariantAttributes & { material_composition?: MaterialComposition }) || {}
+    
+    setFormData(prev => ({
+      ...prev,
+      variant_attributes: {
+        // 🧬 INHERIT ALL attributes from parent
+        color: parentAttrs.color || '',
+        size: parentAttrs.size || '',
+        material: parentAttrs.material || '',
+        material_composition: (() => {
+          if (parentAttrs.material_composition) {
+            return parentAttrs.material_composition
+          } else if (parentAttrs.material) {
+            return createMaterialComposition(parentAttrs.material)
+          }
+          return null
+        })(),
+        style: parentAttrs.style || '',
+        // Copy any other custom attributes
+        ...Object.fromEntries(
+          Object.entries(parentAttrs).filter(([key]) => 
+            !['color', 'size', 'material', 'material_composition', 'style'].includes(key)
+          )
+        )
+      }
+    }))
+
+    toast.success(`✅ Todos los atributos heredados del producto padre`)
+  }
+
+  // 🖼️ Gestionar copia de imágenes - IMPLEMENTADO
   const handleCopyImages = async (variantId: string) => {
     if (!copyImages) return
     
-    // TODO: Implementar copia de imágenes de product_images
-    // Por ahora solo mostramos el intent
     const sourceVariant = existingVariants.find(v => v.id === variantId)
     if (sourceVariant) {
-      toast.success(`✅ Las imágenes de "${sourceVariant.commercial_name}" se compartirán con esta variante`)
+      toast.success(`✅ Las imágenes de "${sourceVariant.commercial_name}" se compartirán con esta variante cuando se cree`)
     }
   }
 
@@ -240,7 +279,19 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
       // Step 2: Handle images
       let imageUploadPromise: Promise<any> = Promise.resolve()
 
-      if (copyImages && selectedVariantToCopy) {
+      if (copyFromParent) {
+        // Copy images from parent product
+        imageUploadPromise = imageUploadService.copyProductImages(
+          parentProduct.id,
+          createdVariant.id
+        ).then(copyResult => {
+          if (copyResult.error) {
+            toast.error(`Error copiando imágenes del padre: ${copyResult.error.message}`)
+          } else {
+            toast.success(`${copyResult.data?.length || 0} imágenes copiadas del producto padre`)
+          }
+        })
+      } else if (copyImages && selectedVariantToCopy) {
         // Copy images from existing variant
         imageUploadPromise = imageUploadService.copyProductImages(
           selectedVariantToCopy,
@@ -269,8 +320,9 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
           { 
             altTexts,
             colorGroup: colorLabel || variantColor, // Group by color
-            sharingStrategy: 'color', // Enable color-based sharing
-            isCatalogImage: true // Mark as catalog images
+            sharingStrategy: 'by_color', // Enable color-based sharing
+            // 🔐 CONSTRAINT: Variants cannot be catalog images (unique constraint per family_id)
+            isCatalogImage: false
           }
         ).then(uploadResult => {
           if (uploadResult.error) {
@@ -307,6 +359,7 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
     setShowImageUpload(false)
     setSelectedVariantToCopy('')
     setCopyImages(false)
+    setCopyFromParent(false)
     onClose()
   }
 
@@ -510,15 +563,69 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
 
             {/* Image options */}
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-              <div className="text-sm text-gray-700 space-y-2">
+              <div className="text-sm text-gray-700 space-y-3">
+                <p className="flex items-center gap-2">
+                  <span className="w-2 h-2 bg-purple-500 rounded-full"></span>
+                  <strong>Heredar del padre:</strong> Usa las imágenes del producto padre (automático y recomendado)
+                </p>
                 <p className="flex items-center gap-2">
                   <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                  <strong>Compartir imágenes:</strong> Usa las imágenes de otra variante (recomendado para mismo modelo)
+                  <strong>Compartir imágenes:</strong> Usa las imágenes de otra variante (para mismo modelo/color)
                 </p>
                 <p className="flex items-center gap-2">
                   <span className="w-2 h-2 bg-green-500 rounded-full"></span>
                   <strong>Subir nuevas:</strong> Fotos específicas para esta variante (diferentes ángulos/colores)
                 </p>
+                
+                {/* Option checkboxes */}
+                <div className="pt-2 border-t border-gray-300 space-y-2">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="copy-from-parent"
+                      checked={copyFromParent}
+                      onChange={(e) => {
+                        setCopyFromParent(e.target.checked)
+                        if (e.target.checked) {
+                          setCopyImages(false) // Uncheck other option
+                        }
+                      }}
+                      className="rounded border-purple-300 text-purple-600 focus:ring-purple-500"
+                    />
+                    <label htmlFor="copy-from-parent" className="text-sm text-purple-900 font-medium flex items-center gap-1">
+                      <PhotoIcon className="h-4 w-4" />
+                      Heredar imágenes del producto padre
+                    </label>
+                  </div>
+                  
+                  {existingVariants.length > 0 && (
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="checkbox"
+                        id="copy-images"
+                        checked={copyImages}
+                        onChange={(e) => {
+                          setCopyImages(e.target.checked)
+                          if (e.target.checked) {
+                            setCopyFromParent(false) // Uncheck other option
+                          }
+                        }}
+                        className="rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <label htmlFor="copy-images" className="text-sm text-blue-900 flex items-center gap-1">
+                        <PhotoIcon className="h-4 w-4" />
+                        Compartir imágenes de otra variante
+                      </label>
+                    </div>
+                  )}
+                </div>
+                
+                {copyFromParent && (
+                  <p className="text-purple-700 font-medium text-xs bg-purple-100 p-2 rounded">
+                    ✅ Se copiarán las imágenes del producto padre "{parentProduct.commercial_name || parentProduct.name}"
+                  </p>
+                )}
+                
                 {uploadedImages.length > 0 && (
                   <p className="text-green-700 font-medium">
                     ✅ {uploadedImages.length} imagen{uploadedImages.length > 1 ? 'es' : ''} preparada{uploadedImages.length > 1 ? 's' : ''} para subir
@@ -554,7 +661,16 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
 
           {/* Variant Attributes */}
           <div className="space-y-4">
-            <h3 className="font-medium text-gray-900">Atributos de la Variante</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-medium text-gray-900">Atributos de la Variante</h3>
+              <button
+                type="button"
+                onClick={inheritFromParent}
+                className="text-sm px-3 py-1 bg-purple-100 text-purple-700 hover:bg-purple-200 rounded-md transition-colors font-medium"
+              >
+                🧬 Heredar del Padre
+              </button>
+            </div>
             
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
