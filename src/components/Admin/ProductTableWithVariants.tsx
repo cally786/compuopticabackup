@@ -17,7 +17,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { ProductWithRelations } from '../../services/supabase'
 
-interface AdminProduct extends ProductWithRelations {
+interface AdminProduct extends Omit<ProductWithRelations, 'brand' | 'category'> {
   brand: string
   category: string
   images: Array<{

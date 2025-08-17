@@ -22,8 +22,7 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
   onImageDisassociated,
   sharedImageUrls = [],
   sharedImageSources = {},
-  className = '',
-  showProductInfo = false
+  className = ''
 }) => {
   const [localImages, setLocalImages] = useState<ProductImage[]>(images)
   const [deletingImageId, setDeletingImageId] = useState<string | null>(null)

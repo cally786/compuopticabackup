@@ -10,7 +10,6 @@ import type { ProductRow, CreateVariantData, VariantAttributes } from '../../typ
 import {
   EYEWEAR_COLORS,
   EYEWEAR_SIZES,
-  EYEWEAR_MATERIALS,
   EYEWEAR_STYLES,
   getColorByValue
 } from '../../constants/eyewearVariants'
@@ -81,7 +80,7 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
       loadExistingVariants()
       
       // 🔄 Auto-enable parent image inheritance if parent has images
-      if (parentProduct.product_images && parentProduct.product_images.length > 0) {
+      if ((parentProduct as any).product_images && (parentProduct as any).product_images.length > 0) {
         setCopyFromParent(true)
       }
     }
@@ -246,7 +245,7 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
       const cleanAttributes: VariantAttributes & { material_composition?: MaterialComposition } = {}
       Object.entries(formData.variant_attributes).forEach(([key, value]) => {
         if (key === 'material_composition' && value) {
-          cleanAttributes[key] = value // Keep MaterialComposition objects as-is
+          cleanAttributes[key] = value as MaterialComposition // Keep MaterialComposition objects as-is
         } else if (value && typeof value === 'string' && value.trim()) {
           cleanAttributes[key] = value.trim()
         }
@@ -311,7 +310,7 @@ const CreateVariantModal: React.FC<CreateVariantModalProps> = ({
         )
 
         // Extract color for grouping
-        const variantColor = createdVariant.variant_attributes?.color as string
+        const variantColor = (createdVariant.variant_attributes as any)?.color as string
         const colorLabel = variantColor ? getColorByValue(variantColor)?.label || variantColor : undefined
 
         imageUploadPromise = imageUploadService.uploadProductImages(

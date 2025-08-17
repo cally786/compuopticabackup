@@ -14,7 +14,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { ProductWithRelations } from '../../services/supabase'
 
-interface AdminProduct extends ProductWithRelations {
+interface AdminProduct extends Omit<ProductWithRelations, 'brand' | 'category'> {
   brand: string
   category: string
   images: Array<{
@@ -69,7 +69,8 @@ const ProductTable: React.FC<ProductTableProps> = ({
     }).format(cents / 100)
   }
 
-  const formatDate = (dateString: string) => {
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'No disponible';
     return new Date(dateString).toLocaleDateString('es-CO', {
       day: '2-digit',
       month: '2-digit',
