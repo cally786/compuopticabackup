@@ -64,15 +64,19 @@ export class WompiPaymentService {
    */
   static async verifyTransaction(transactionId: string): Promise<WompiTransactionVerification> {
     const apiUrl = WompiService.getApiUrl()
-    const endpoint = `${apiUrl}/v1/transactions/${transactionId}`
+    const endpoint = `${apiUrl}/transactions/${transactionId}`
     
     try {
+      console.log('🔍 Verifying transaction:', endpoint)
+      
       const response = await fetch(endpoint, {
         method: 'GET',
         headers: {
           'Accept': 'application/json',
-          'Authorization': `Bearer ${WOMPI_CONFIG.PUBLIC_KEY}`
-        }
+          'Authorization': `Bearer ${WOMPI_CONFIG.PRIVATE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        mode: 'cors'
       })
       
       if (!response.ok) {

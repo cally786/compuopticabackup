@@ -5,13 +5,11 @@ import { OrderItem } from './OrderItem'
 import { PriceSummary } from './PriceSummary'
 
 export const CartSummary: React.FC = () => {
-  const { items, getSubtotal, getTax, getTotalPrice } = useCartStore()
+  const { items, getSubtotal } = useCartStore()
   
-  const { subtotal, tax, total } = useMemo(() => ({
-    subtotal: getSubtotal() / 100,
-    tax: getTax() / 100,
-    total: getTotalPrice() / 100
-  }), [getSubtotal, getTax, getTotalPrice])
+  const subtotal = useMemo(() => (
+    getSubtotal() / 100
+  ), [items, getSubtotal])
 
   return (
     <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
@@ -26,7 +24,7 @@ export const CartSummary: React.FC = () => {
         ))}
       </div>
 
-      <PriceSummary subtotal={subtotal} tax={tax} total={total} />
+      <PriceSummary subtotal={subtotal} />
     </div>
   )
 }

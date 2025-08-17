@@ -1,6 +1,9 @@
 import { supabase } from './supabase'
 import type { ServiceResponse } from './supabase'
 
+// Edge Function URL for analytics dashboard
+const ANALYTICS_EDGE_FUNCTION_URL = `${supabase.supabaseUrl}/functions/v1/analytics-dashboard`
+
 // Business Analytics Interfaces
 export interface SalesMetrics {
   totalRevenue: number
@@ -64,6 +67,41 @@ export interface TimeRange {
 }
 
 export class BusinessAnalyticsService {
+  
+  /**
+   * Get comprehensive analytics dashboard using Edge Function (OPTIMIZED for low egress)
+   */
+  async getAnalyticsDashboard(timeRange: string = '30d'): Promise<ServiceResponse<any>> {
+    try {
+      const response = await fetch(`${ANALYTICS_EDGE_FUNCTION_URL}?timeRange=${timeRange}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${supabase.supabaseKey}`,
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error(`Edge Function failed: ${response.status}`)
+      }
+
+      const data = await response.json()
+
+      return {
+        success: true,
+        data
+      }
+    } catch (error: any) {
+      console.error('Error fetching analytics dashboard:', error)
+      return {
+        success: false,
+        error: {
+          message: error.message || 'Error al obtener analytics dashboard',
+          code: 'ANALYTICS_DASHBOARD_ERROR'
+        }
+      }
+    }
+  }
   // Calculate sales metrics from real orders data
   async getSalesMetrics(timeRange: string = '30d'): Promise<ServiceResponse<SalesMetrics>> {
     try {
@@ -119,6 +157,7 @@ export class BusinessAnalyticsService {
         .gte('orders.created_at', startDate)
         .lte('orders.created_at', endDate)
         .in('orders.status', ['completed', 'shipped', 'delivered'])
+        .limit(5000)
 
       if (error) throw error
 

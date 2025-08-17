@@ -1,4 +1,5 @@
 import React from 'react'
+import { useCheckoutStore } from '../../stores/checkoutStore'
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 
 interface PaymentRequirementsProps {
@@ -15,6 +16,7 @@ export const PaymentRequirements: React.FC<PaymentRequirementsProps> = ({
   isStockVerificationFresh
 }) => {
   const requirements = []
+  const { paymentInfo } = useCheckoutStore()
 
   if (!acceptTerms) {
     requirements.push('• Debes aceptar los términos y condiciones')
@@ -22,8 +24,9 @@ export const PaymentRequirements: React.FC<PaymentRequirementsProps> = ({
   if (!acceptPrivacy) {
     requirements.push('• Debes aceptar la política de privacidad')
   }
-  if (!stockVerified || !isStockVerificationFresh()) {
-    requirements.push('• Debes verificar la disponibilidad de productos en SIIGO')
+  // SIIGO stock verification disabled
+  if (!paymentInfo.method) {
+    requirements.push('• Debes seleccionar un método de pago')
   }
 
   if (requirements.length === 0) return null

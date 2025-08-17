@@ -8,24 +8,9 @@ import {
   InformationCircleIcon
 } from '@heroicons/react/24/outline'
 import { useCheckoutStore } from '../../stores/checkoutStore'
+import { colombianDepartments, getCitiesForDepartment } from '../../constants/colombiaLocations'
 
-// Colombian departments and major cities
-const colombianDepartments = [
-  'Amazonas', 'Antioquia', 'Arauca', 'Atlántico', 'Bolívar', 'Boyacá', 'Caldas',
-  'Caquetá', 'Casanare', 'Cauca', 'Cesar', 'Chocó', 'Córdoba', 'Cundinamarca',
-  'Guainía', 'Guaviare', 'Huila', 'La Guajira', 'Magdalena', 'Meta', 'Nariño',
-  'Norte de Santander', 'Putumayo', 'Quindío', 'Risaralda', 'San Andrés y Providencia',
-  'Santander', 'Sucre', 'Tolima', 'Valle del Cauca', 'Vaupés', 'Vichada'
-]
-
-const majorCitiesByDepartment: Record<string, string[]> = {
-  'Antioquia': ['Medellín', 'Bello', 'Itagüí', 'Envigado', 'Apartadó', 'Turbo'],
-  'Cundinamarca': ['Bogotá', 'Soacha', 'Girardot', 'Zipaquirá', 'Facatativá', 'Chía'],
-  'Valle del Cauca': ['Cali', 'Palmira', 'Buenaventura', 'Tuluá', 'Cartago', 'Buga'],
-  'Atlántico': ['Barranquilla', 'Soledad', 'Malambo', 'Sabanagrande', 'Galapa'],
-  'Bolívar': ['Cartagena', 'Magangué', 'Turbaco', 'El Carmen de Bolívar'],
-  'Santander': ['Bucaramanga', 'Floridablanca', 'Girón', 'Piedecuesta', 'Barrancabermeja']
-}
+// Using a centralized dataset for departments and cities (mock/representative)
 
 const identificationTypes = [
   { value: 'CC', label: 'Cédula de Ciudadanía' },
@@ -71,7 +56,8 @@ export const ShippingForm: React.FC = () => {
     updateShippingInfo,
     errors,
     validateStep,
-    clearErrors
+    clearErrors,
+    selectedShippingOption
   } = useCheckoutStore()
 
   const [availableCities, setAvailableCities] = useState<string[]>([])
@@ -79,7 +65,7 @@ export const ShippingForm: React.FC = () => {
   // Update cities when department changes
   useEffect(() => {
     if (shippingInfo.address?.department) {
-      const cities = majorCitiesByDepartment[shippingInfo.address.department] || []
+      const cities = getCitiesForDepartment(shippingInfo.address.department)
       setAvailableCities(cities)
       
       // Clear city if it's not in the new department
@@ -120,15 +106,46 @@ export const ShippingForm: React.FC = () => {
     })
   }
 
+  const fillTestData = () => {
+    clearErrors()
+    updateShippingInfo({
+      firstName: 'Carlos',
+      lastName: 'Rodriguez',
+      email: 'carlos@test.com',
+      phone: '3001234567',
+      identificationType: 'CC',
+      identificationNumber: '12345678',
+      address: {
+        department: 'Bogotá',
+        city: 'Bogotá',
+        street: 'Calle 72',
+        number: '# 10-34',
+        neighborhood: 'Chapinero',
+        postalCode: '110111',
+        complement: 'Apto 501'
+      },
+      instructions: 'Tocar en la portería, preguntar por Carlos Rodriguez'
+    })
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">
-          Información de contacto
-        </h2>
-        <p className="text-sm text-gray-600">
-          Proporciona tus datos para el envío de tu pedido
-        </p>
+      <div className="flex justify-between items-start">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">
+            Información de contacto
+          </h2>
+          <p className="text-sm text-gray-600">
+            Proporciona tus datos para el envío de tu pedido
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={fillTestData}
+          className="px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+        >
+          🚀 Rellenar datos de prueba
+        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -269,28 +286,28 @@ export const ShippingForm: React.FC = () => {
             error={errors.city}
             required
           >
-            {availableCities.length > 0 ? (
-              <select
-                value={shippingInfo.address?.city || ''}
-                onChange={(e) => handleAddressChange('city', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="">Selecciona la ciudad</option>
-                {availableCities.map(city => (
-                  <option key={city} value={city}>{city}</option>
-                ))}
-                <option value="other">Otra ciudad</option>
-              </select>
-            ) : (
-              <input
-                type="text"
-                value={shippingInfo.address?.city || ''}
-                onChange={(e) => handleAddressChange('city', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Nombre de la ciudad"
-              />
-            )}
+            <select
+              value={shippingInfo.address?.city || ''}
+              onChange={(e) => handleAddressChange('city', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              disabled={!shippingInfo.address?.department}
+            >
+              <option value="">{shippingInfo.address?.department ? 'Selecciona la ciudad' : 'Selecciona el departamento primero'}</option>
+              {availableCities.map(city => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+            </select>
           </InputField>
+
+          {/* Estimated shipping cost (mock based on selected city) */}
+          {shippingInfo.address?.department && shippingInfo.address?.city && (
+            <div className="md:col-span-2 -mt-2">
+              <div className="inline-flex items-center gap-2 text-sm px-3 py-2 rounded bg-blue-50 text-blue-800 border border-blue-200">
+                <span>Envío estimado para {shippingInfo.address.city}, {shippingInfo.address.department}:</span>
+                <strong>{new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(selectedShippingOption?.price ?? 15000)}</strong>
+              </div>
+            </div>
+          )}
 
           {/* Street */}
           <InputField

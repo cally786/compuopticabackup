@@ -182,10 +182,10 @@ const ProductSelectorModal: React.FC<ProductSelectorModalProps> = ({
                       <div className="text-right">
                         <div className="text-sm text-gray-500">
                           {product.brand && (
-                            <div className="mb-1">{product.brand.name}</div>
+                            <div className="mb-1">{typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}</div>
                           )}
                           {product.category && (
-                            <div className="text-xs">{product.category.name}</div>
+                            <div className="text-xs">{typeof product.category === 'string' ? product.category : product.category?.name || 'Sin categoría'}</div>
                           )}
                         </div>
                       </div>

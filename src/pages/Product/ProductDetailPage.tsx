@@ -14,7 +14,10 @@ import { ProductImageGallery } from '../../components/features/ProductImageGalle
 import { ProductSpecifications } from '../../components/features/ProductSpecifications'
 import { ProductCard } from '../../components/features/ProductCard'
 import { useProductStore, useCartStore } from '../../stores'
+import { useUserStore } from '../../stores/userStore'
+import { wishlistService } from '../../services/WishlistService'
 import { getMaterialDisplayText } from '../../types/database-products-materials'
+import { toast } from 'react-hot-toast'
 // Temporarily disabled for debugging
 // import { useSEOAEOUltrathink } from '../../hooks/useSEOAEOUltrathink'
 
@@ -24,6 +27,7 @@ export const ProductDetailPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const [quantity, setQuantity] = useState(1)
   const [isWishlisted, setIsWishlisted] = useState(false)
+  const [wishlistLoading, setWishlistLoading] = useState(false)
   const [selectedTab, setSelectedTab] = useState<'specs' | 'reviews'>('specs')
 
   const {
@@ -38,6 +42,7 @@ export const ProductDetailPage: React.FC = () => {
   } = useProductStore()
 
   const { addItem, isLoading: isAddingToCart } = useCartStore()
+  const { isAuthenticated } = useUserStore()
   
   // ULTRATHINK: SEO/AEO optimization hook (temporarily disabled)
   // const { 
@@ -56,8 +61,29 @@ export const ProductDetailPage: React.FC = () => {
   useEffect(() => {
     if (product) {
       loadRelatedProducts(product.id, 4)
+      
+      // Check if product is in wishlist
+      if (isAuthenticated()) {
+        checkWishlistStatus()
+      } else {
+        setIsWishlisted(false) // Reset wishlist status when user is not authenticated
+      }
     }
-  }, [product, loadRelatedProducts])
+  }, [product, isAuthenticated, loadRelatedProducts])
+
+  const checkWishlistStatus = async () => {
+    if (!product) return
+    
+    try {
+      const result = await wishlistService.isProductInWishlist(product.id)
+      if (result.success && result.data !== null) {
+        setIsWishlisted(result.data)
+        console.log('📋 Wishlist status checked:', product.name, '- In wishlist:', result.data)
+      }
+    } catch (error) {
+      console.error('Error checking wishlist status:', error)
+    }
+  }
 
   // ULTRATHINK: Auto-optimize product page when product loads (temporarily disabled)
   // useEffect(() => {
@@ -96,9 +122,49 @@ export const ProductDetailPage: React.FC = () => {
     }
   }
 
-  const handleWishlistToggle = () => {
-    setIsWishlisted(!isWishlisted)
-    // TODO: Integrate with wishlist service when implemented
+  const handleWishlistToggle = async () => {
+    console.log('🚨🚨🚨 WISHLIST TOGGLE FUNCTION CALLED!')
+    
+    if (!product) {
+      console.log('❌ No product available')
+      return
+    }
+    
+    console.log('🔥 PRODUCT PAGE: Wishlist button clicked for product:', product.id, product.name)
+    
+    if (!isAuthenticated()) {
+      console.log('❌ User not authenticated')
+      toast.error('Debes iniciar sesión para agregar productos a favoritos')
+      navigate('/auth/login')
+      return
+    }
+
+    console.log('✅ User authenticated, toggling wishlist...')
+    setWishlistLoading(true)
+    try {
+      const result = await wishlistService.toggleWishlist(product.id)
+      console.log('🔄 PRODUCT PAGE: Wishlist service result:', result)
+      
+      if (result.success && result.data) {
+        setIsWishlisted(result.data.isInWishlist)
+        if (result.data.isInWishlist) {
+          console.log('✅ Added to wishlist')
+          toast.success(`${product.name} agregado a favoritos`)
+        } else {
+          console.log('✅ Removed from wishlist')
+          toast.success(`${product.name} removido de favoritos`)
+        }
+      } else {
+        console.log('❌ Error result:', result.error)
+        toast.error(result.error?.message || 'Error al actualizar favoritos')
+      }
+    } catch (error) {
+      console.error('💥 PRODUCT PAGE: Error toggling wishlist:', error)
+      toast.error('Error al actualizar favoritos')
+    } finally {
+      setWishlistLoading(false)
+      console.log('🏁 PRODUCT PAGE: Wishlist operation finished')
+    }
   }
 
   const handleShare = async () => {
@@ -106,7 +172,7 @@ export const ProductDetailPage: React.FC = () => {
       try {
         await navigator.share({
           title: product.name,
-          text: `Mira estas monturas ${product.name} de ${product.brand.name}`,
+          text: `Mira estas monturas ${product.name} de ${typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}`,
           url: window.location.href
         })
       } catch (error) {
@@ -187,6 +253,9 @@ export const ProductDetailPage: React.FC = () => {
     product.stock_quantity !== null && 
     product.stock_quantity <= (product.low_stock_threshold || 5)
 
+  // Debug log to verify component renders
+  console.log('🔍 ProductDetailPage rendered for product:', product?.name, '- Button should be visible')
+
   return (
     <div className="min-h-screen bg-white">
       {/* ULTRATHINK: SEO optimization indicator (temporarily disabled) */}
@@ -209,10 +278,10 @@ export const ProductDetailPage: React.FC = () => {
             </Link>
             <span className="text-gray-300">/</span>
             <Link 
-              to={`/catalogo?marca=${product.brand.slug}`}
+              to={`/catalogo?marca=${product.brand?.slug || ''}`}
               className="text-gray-500 hover:text-gray-700"
             >
-              {product.brand.name}
+              {typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}
             </Link>
             <span className="text-gray-300">/</span>
             <span className="text-gray-900 font-medium truncate">
@@ -248,12 +317,12 @@ export const ProductDetailPage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Link 
-                  to={`/catalogo?marca=${product.brand.slug}`}
+                  to={`/catalogo?marca=${product.brand?.slug || ''}`}
                   className="text-blue-600 hover:text-blue-700 font-medium"
                 >
-                  {product.brand.name}
+                  {typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}
                 </Link>
-                {product.brand.is_premium && (
+                {product.brand?.is_premium && (
                   <span className="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded">
                     Premium
                   </span>
@@ -408,11 +477,20 @@ export const ProductDetailPage: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={handleWishlistToggle}
-                  className="p-3 border border-gray-300 rounded-md hover:border-gray-400 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    e.preventDefault()
+                    console.log('🚨 BUTTON CLICK DETECTED - Raw click event fired!')
+                    handleWishlistToggle()
+                  }}
+                  disabled={wishlistLoading}
+                  className="p-3 border border-gray-300 rounded-md hover:border-gray-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors z-10 relative"
                   title={isWishlisted ? 'Quitar de favoritos' : 'Agregar a favoritos'}
+                  style={{ pointerEvents: 'auto' }}
                 >
-                  {isWishlisted ? (
+                  {wishlistLoading ? (
+                    <div className="w-5 h-5 border-2 border-gray-300 border-t-red-500 rounded-full animate-spin"></div>
+                  ) : isWishlisted ? (
                     <HeartSolidIcon className="w-5 h-5 text-red-500" />
                   ) : (
                     <HeartIcon className="w-5 h-5 text-gray-600" />

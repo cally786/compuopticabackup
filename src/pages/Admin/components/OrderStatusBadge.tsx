@@ -38,8 +38,6 @@ const getStatusIcon = (status: OrderStatus) => {
       return <CheckCircleIcon className={`${iconClass} text-green-500`} />
     case 'cancelled':
       return <XCircleIcon className={`${iconClass} text-red-500`} />
-    case 'refunded':
-      return <ExclamationTriangleIcon className={`${iconClass} text-orange-500`} />
   }
 }
 

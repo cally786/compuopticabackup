@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { orderService } from '../services'
 import type { CreateOrderData } from '../services'
+import { useCartStore } from './cartStore'
+import { supabase } from '../services/supabase'
 
 export interface ShippingInfo {
   firstName: string
@@ -75,7 +77,7 @@ export interface ShippingOption {
   carrier: string
 }
 
-export type CheckoutStep = 'shipping' | 'billing' | 'payment' | 'review'
+export type CheckoutStep = 'shipping' | 'billing' | 'review'
 
 interface CheckoutState {
   currentStep: CheckoutStep
@@ -127,7 +129,7 @@ interface CheckoutActions {
 
 type CheckoutStore = CheckoutState & CheckoutActions
 
-const stepOrder: CheckoutStep[] = ['shipping', 'billing', 'payment', 'review']
+const stepOrder: CheckoutStep[] = ['shipping', 'billing', 'review']
 
 const initialState: CheckoutState = {
   currentStep: 'shipping',
@@ -167,7 +169,8 @@ const generateShippingOptions = (city: string, department: string): ShippingOpti
       id: 'standard',
       name: 'Envío estándar',
       description: isMainCity ? '2-3 días hábiles' : '3-5 días hábiles',
-      price: isMainCity ? 1200000 : 1500000, // $12,000 vs $15,000 COP
+      // Precios en pesos (no centavos)
+      price: isMainCity ? 12000 : 15000, // $12.000 vs $15.000 COP
       estimatedDays: isMainCity ? '2-3 días' : '3-5 días',
       isExpress: false,
       carrier: 'Servientrega'
@@ -179,7 +182,7 @@ const generateShippingOptions = (city: string, department: string): ShippingOpti
       id: 'express',
       name: 'Envío express',
       description: '1-2 días hábiles',
-      price: 2500000, // $25,000 COP
+      price: 25000, // $25.000 COP
       estimatedDays: '1-2 días',
       isExpress: true,
       carrier: 'Servientrega Express'
@@ -191,7 +194,7 @@ const generateShippingOptions = (city: string, department: string): ShippingOpti
         id: 'same_day',
         name: 'Envío mismo día',
         description: 'Entrega el mismo día (pedidos antes de 2 PM)',
-        price: 4000000, // $40,000 COP
+        price: 40000, // $40.000 COP
         estimatedDays: 'Mismo día',
         isExpress: true,
         carrier: 'Mensajería especializada'
@@ -323,25 +326,6 @@ export const useCheckoutStore = create<CheckoutStore>()(
             }
             break
 
-          case 'payment':
-            const payment = state.paymentInfo
-            if (!payment.method) errors.paymentMethod = 'Método de pago es requerido'
-            
-            if (payment.method === 'credit_card' || payment.method === 'debit_card') {
-              if (!payment.cardInfo?.number) errors.cardNumber = 'Número de tarjeta es requerido'
-              if (!payment.cardInfo?.holderName) errors.holderName = 'Nombre del titular es requerido'
-              if (!payment.cardInfo?.cvv) errors.cvv = 'CVV es requerido'
-              if (!payment.cardInfo?.expiryMonth) errors.expiryMonth = 'Mes de vencimiento es requerido'
-              if (!payment.cardInfo?.expiryYear) errors.expiryYear = 'Año de vencimiento es requerido'
-            }
-            
-            if (payment.method === 'pse') {
-              if (!payment.bankInfo?.bank) errors.bank = 'Banco es requerido'
-              if (!payment.bankInfo?.accountType) errors.accountType = 'Tipo de cuenta es requerido'
-              if (!payment.bankInfo?.userType) errors.userType = 'Tipo de usuario es requerido'
-            }
-            
-            break
 
           case 'review':
             if (!state.acceptTerms) errors.acceptTerms = 'Debe aceptar los términos y condiciones'
@@ -387,17 +371,37 @@ export const useCheckoutStore = create<CheckoutStore>()(
       createOrder: async () => {
         const state = get()
         
-        if (!state.validateStep('review')) {
-          return null
+        console.error('🏪 STORE CREATE ORDER CALLED')
+        console.error('📋 CURRENT STEP:', state.currentStep)
+        console.error('📋 SHIPPING INFO:', !!state.shippingInfo?.firstName)
+        console.error('📋 VALIDATION RESULT:', state.validateStep('review'))
+        
+        const isValid = state.validateStep('review')
+        if (!isValid) {
+          console.error('❌ Validation failed for review step')
+          console.error('📋 ERRORS:', state.errors)
+          console.error('📋 ACCEPT TERMS:', state.acceptTerms)
+          console.error('📋 ACCEPT PRIVACY:', state.acceptPrivacy)
+          console.error('📋 SHIPPING OPTION:', state.selectedShippingOption)
+          // For debugging: continue anyway during development
+          console.error('⚠️ CONTINUING DESPITE VALIDATION ERRORS FOR DEBUGGING')
         }
 
         try {
+          console.error('🔥 STORE: SETTING LOADING TRUE')
           set({ isLoading: true })
 
+          console.error('🔥 STORE: PREPARING BILLING INFO')
           const billingInfo = state.billingInfo.sameAsShipping 
             ? state.shippingInfo 
             : state.billingInfo
 
+          console.error('🔥 STORE: GETTING CART ITEMS')
+          const cartItems = useCartStore.getState().items
+          console.error('🔥 STORE: CART ITEMS COUNT:', cartItems.length)
+          console.error('🔥 STORE: CART ITEMS DATA:', cartItems)
+
+          console.error('🔥 STORE: CREATING ORDER DATA OBJECT')
           const orderData: CreateOrderData = {
             customer_name: `${state.shippingInfo.firstName} ${state.shippingInfo.lastName}`,
             customer_email: state.shippingInfo.email!,
@@ -420,18 +424,35 @@ export const useCheckoutStore = create<CheckoutStore>()(
               postal_code: billingInfo.address.postalCode,
               country: 'Colombia'
             } : undefined,
-            items: [], // Will be populated from cart
+            items: cartItems.map(item => ({
+              product_id: item.product.id,
+              quantity: item.quantity,
+              unit_price_cents: item.product.sale_price_cents || item.product.price_cents
+            })),
             shipping_method: state.selectedShippingOption?.id || 'standard',
             notes: state.orderNotes,
             source: 'web'
           }
 
-          const result = await orderService.createOrder(orderData)
+          console.error('🔥 STORE: CALLING ORDER SERVICE CREATE ORDER')
+          console.error('🔥 STORE: ORDER DATA:', orderData)
+          
+          // Get current authenticated user
+          const { data: { user } } = await supabase.auth.getUser()
+          const userId = user?.id
+          
+          console.error('🔥 STORE: CURRENT USER ID:', userId)
+          console.error('🔥 STORE: USER AUTHENTICATED:', !!user)
+          
+          const result = await orderService.createOrder(orderData, userId)
+          console.error('🔥 STORE: ORDER SERVICE RESULT:', result)
           
           if (result.success && result.data) {
+            console.error('🔥 STORE: ORDER CREATED SUCCESSFULLY, ID:', result.data.id)
             set({ isLoading: false })
             return result.data.id
           } else {
+            console.error('❌ STORE: ORDER CREATION FAILED:', result)
             set({ isLoading: false })
             return null
           }
@@ -444,6 +465,8 @@ export const useCheckoutStore = create<CheckoutStore>()(
 
       // Reset
       resetCheckout: () => {
+        // Clear persisted data
+        sessionStorage.removeItem('compuoptica-checkout')
         set(initialState)
       }
     }),

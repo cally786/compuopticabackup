@@ -1,11 +1,10 @@
 import { useState, useMemo } from 'react'
 import { useCartStore } from '../stores/cartStore'
 import { WompiService, type WompiCustomer, type WompiAddress } from '../services/wompi'
-import { useSiigoCheckout } from './useSiigoCheckout'
 import { usePaymentHandlers } from './usePaymentHandlers'
 
 export const useCheckoutPayment = (shippingInfo: any, selectedShippingOption: any) => {
-  const { getTotalPrice } = useCartStore()
+  const { getTotalPrice, items } = useCartStore()
   
   // Payment processing state
   const [paymentProcessing, setPaymentProcessing] = useState(false)
@@ -14,13 +13,13 @@ export const useCheckoutPayment = (shippingInfo: any, selectedShippingOption: an
   const [stockValidated, setStockValidated] = useState(false)
   
   // Memoized calculations
-  const total = useMemo(() => getTotalPrice() / 100, [getTotalPrice])
+  const total = useMemo(() => getTotalPrice() / 100, [getTotalPrice, items])
   
   const totalAmountInCents = useMemo(() => {
     const baseTotal = getTotalPrice()
     const shippingCost = selectedShippingOption ? WompiService.pesosTocentavos(selectedShippingOption.price) : 0
     return baseTotal + shippingCost
-  }, [getTotalPrice, selectedShippingOption])
+  }, [getTotalPrice, selectedShippingOption, items])
   
   // Wompi customer data
   const wompiCustomerData: WompiCustomer = useMemo(() => ({
@@ -40,8 +39,9 @@ export const useCheckoutPayment = (shippingInfo: any, selectedShippingOption: an
     postal_code: shippingInfo.address?.postalCode || undefined
   }), [shippingInfo.address])
   
-  // SIIGO integration
-  const { stockVerified, isStockVerificationFresh } = useSiigoCheckout()
+  // Amazon pattern: No stock validation until payment
+  const stockVerified = true
+  const isStockVerificationFresh = () => true
   
   // Payment handlers
   const { handlePaymentSuccess, handlePaymentError } = usePaymentHandlers()

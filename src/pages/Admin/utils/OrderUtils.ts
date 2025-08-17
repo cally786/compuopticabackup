@@ -30,8 +30,7 @@ export const getStatusText = (status: OrderStatus): string => {
     processing: 'Procesando',
     shipped: 'Enviado',
     delivered: 'Entregado',
-    cancelled: 'Cancelado',
-    refunded: 'Reembolsado'
+    cancelled: 'Cancelado'
   }
   return statusMap[status]
 }
@@ -54,8 +53,7 @@ export const getStatusColor = (status: OrderStatus): string => {
     processing: 'bg-blue-100 text-blue-800',
     shipped: 'bg-purple-100 text-purple-800',
     delivered: 'bg-green-100 text-green-800',
-    cancelled: 'bg-red-100 text-red-800',
-    refunded: 'bg-orange-100 text-orange-800'
+    cancelled: 'bg-red-100 text-red-800'
   }
   return colorMap[status]
 }
@@ -81,7 +79,6 @@ export const calculateOrderStats = (orders: AdminOrder[]): OrderStats => {
       shipped: 0,
       delivered: 0,
       cancelled: 0,
-      refunded: 0,
     }
   }
   
@@ -92,7 +89,6 @@ export const calculateOrderStats = (orders: AdminOrder[]): OrderStats => {
     shipped: orders.filter(o => o.status === 'shipped').length,
     delivered: orders.filter(o => o.status === 'delivered').length,
     cancelled: orders.filter(o => o.status === 'cancelled').length,
-    refunded: orders.filter(o => o.status === 'refunded').length,
   }
 }
 
@@ -103,8 +99,7 @@ export const getNextOrderStatus = (currentStatus: OrderStatus): OrderStatus | nu
     processing: 'shipped',
     shipped: 'delivered',
     delivered: null,
-    cancelled: null,
-    refunded: null
+    cancelled: null
   }
   return workflow[currentStatus]
 }
@@ -115,9 +110,8 @@ export const isStatusTransitionAllowed = (from: OrderStatus, to: OrderStatus): b
     pending: ['processing', 'cancelled'],
     processing: ['shipped', 'cancelled'],
     shipped: ['delivered', 'cancelled'],
-    delivered: ['refunded'],
-    cancelled: [],
-    refunded: []
+    delivered: [],
+    cancelled: []
   }
   return allowedTransitions[from].includes(to)
 }

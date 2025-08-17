@@ -44,7 +44,7 @@ const OrderConfirmation: React.FC<OrderConfirmationProps> = () => {
       }
 
       try {
-        const result = await orderService.getOrderById(orderId)
+        const result = await orderService.getOrder(orderId)
         if (result.success && result.data) {
           setOrder(result.data)
           // Clear cart and checkout data after successful order
@@ -343,13 +343,51 @@ const OrderConfirmation: React.FC<OrderConfirmationProps> = () => {
           </div>
           <div className="p-6">
             <div className="space-y-4">
-              {/* Note: In a real implementation, you'd fetch order items */}
-              <div className="text-sm text-gray-600">
-                <p>Items del pedido se mostrarían aquí con la integración completa.</p>
-                <p className="mt-2">
-                  <strong>Total del pedido: ${order.total_amount.toLocaleString('es-CO')}</strong>
-                </p>
-              </div>
+              {/* Mostrar productos reales del pedido */}
+              {order?.order_items && order.order_items.length > 0 ? (
+                <>
+                  {order.order_items.map((item: any, index: number) => (
+                    <div key={index} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-b-0">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-gray-900">
+                          {item.product_snapshot?.name || 'Producto'}
+                        </h4>
+                        <p className="text-sm text-gray-600">
+                          Cantidad: {item.quantity}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium text-gray-900">
+                          ${(item.total_price_cents / 100).toLocaleString('es-CO')}
+                        </p>
+                        <p className="text-sm text-gray-600">
+                          ${(item.unit_price_cents / 100).toLocaleString('es-CO')} c/u
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {/* Resumen de totales */}
+                  <div className="pt-4 space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>Subtotal productos:</span>
+                      <span>${(order.subtotal_cents / 100).toLocaleString('es-CO')}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span>Envío:</span>
+                      <span>${(order.shipping_cents / 100).toLocaleString('es-CO')}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-lg pt-2 border-t">
+                      <span>Total:</span>
+                      <span>${(order.total_cents / 100).toLocaleString('es-CO')}</span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="text-sm text-gray-600">
+                  <p>No se pudieron cargar los productos del pedido.</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

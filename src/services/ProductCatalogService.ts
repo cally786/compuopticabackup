@@ -204,9 +204,9 @@ export class ProductCatalogService extends BaseService {
       id: item.id,
       slug: item.slug,
       name: item.commercial_name || item.name,
-      commercial_name: item.commercial_name,
+      commercial_name: item.commercial_name || item.name,
       technical_name: item.technical_name,
-      display_name: item.commercial_name,
+      display_name: item.technical_name || item.display_name,
       description: item.description,
       sku: item.sku,
       price_cents: item.price_cents,
@@ -284,9 +284,9 @@ export class ProductCatalogService extends BaseService {
     return data.map(item => ({
       id: item.id,
       slug: item.slug,
-      name: item.display_name || item.name,
-      commercial_name: item.display_name || item.name, // Add commercial_name for compatibility
-      display_name: item.display_name,
+      name: item.name, // Use commercial name from catalog view
+      commercial_name: item.name, // Commercial name is in the 'name' field 
+      display_name: item.display_name, // Technical name is in display_name field
       description: item.description,
       price_cents: item.price_cents,
       sale_price_cents: item.sale_price_cents,

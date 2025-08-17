@@ -49,8 +49,8 @@ export const ProductSpecifications: React.FC<ProductSpecificationsProps> = ({
     {
       title: 'Información General',
       items: [
-        { label: 'Marca', value: product.brand.name },
-        { label: 'Categoría', value: product.category.name },
+        { label: 'Marca', value: typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca' },
+        { label: 'Categoría', value: typeof product.category === 'string' ? product.category : product.category?.name || 'Sin categoría' },
         { label: 'SKU', value: product.sku },
         { label: 'Precio', value: formatPrice(product.sale_price_cents || product.price_cents) },
         ...(product.sale_price_cents ? [{ label: 'Precio Original', value: formatPrice(product.price_cents) }] : []),

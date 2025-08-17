@@ -23,7 +23,7 @@ const SettingsSection = lazy(() => import('./components/SettingsSection').then(m
 
 const CustomerAccount: React.FC = () => {
   const navigate = useNavigate()
-  const { user, isAuthenticated, logout } = useUserStore()
+  const { user, isAuthenticated, signOut: logout } = useUserStore()
   const [activeTab, setActiveTab] = useState<AccountTab>('profile')
   
   const {

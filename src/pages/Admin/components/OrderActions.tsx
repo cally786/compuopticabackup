@@ -200,7 +200,6 @@ export const QuickStatusUpdate: React.FC<QuickStatusUpdateProps> = ({
       <option value="shipped">Enviado</option>
       <option value="delivered">Entregado</option>
       <option value="cancelled">Cancelado</option>
-      <option value="refunded">Reembolsado</option>
     </select>
   )
 }

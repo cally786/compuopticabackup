@@ -74,6 +74,10 @@ export class OrderService extends BaseService {
   ): Promise<ServiceResponse<OrderWithItems>> {
     return this.executeQuery(
       async () => {
+        console.log('🔥 ORDER SERVICE: Starting order creation process')
+        console.log('🔥 ORDER SERVICE: User ID:', userId)
+        console.log('🔥 ORDER SERVICE: Order data received:', JSON.stringify(orderData, null, 2))
+        
         // Calculate totals
         const subtotal_cents = orderData.items.reduce(
           (sum, item) => sum + (item.unit_price_cents * item.quantity),
@@ -83,20 +87,36 @@ export class OrderService extends BaseService {
         // Basic shipping cost (could be enhanced with shipping calculator)
         const shipping_cents = 1500000 // $15,000 COP standard shipping
 
-        const tax_cents = Math.round(subtotal_cents * 0.19) // 19% IVA in Colombia
-        const total_cents = subtotal_cents + shipping_cents + tax_cents
+        const tax_cents = 0 // Tax is included in product prices
+        const total_cents = subtotal_cents + shipping_cents
 
         // Generate order number
         const orderNumberResult = await this.client.rpc('generate_order_number')
         if (orderNumberResult.error) return orderNumberResult
+
+        // Sanitize addresses to remove undefined values and fix country code
+        const sanitizeAddress = (addr: any) => {
+          if (!addr) return null
+          return {
+            address_line_1: addr.address_line_1 || '',
+            address_line_2: addr.address_line_2 || null,
+            city: addr.city || '',
+            state: addr.state || '',
+            postal_code: addr.postal_code || null,
+            country: addr.country === 'Colombia' ? 'CO' : (addr.country || 'CO')
+          }
+        }
+
+        const sanitizedShippingAddress = sanitizeAddress(orderData.shipping_address)
+        const sanitizedBillingAddress = sanitizeAddress(orderData.billing_address) || sanitizedShippingAddress
 
         // Create order
         const orderInsert: TablesInsert<'orders'> = {
           customer_name: orderData.customer_name,
           customer_email: orderData.customer_email,
           customer_phone: orderData.customer_phone,
-          shipping_address: orderData.shipping_address,
-          billing_address: orderData.billing_address || orderData.shipping_address,
+          shipping_address: sanitizedShippingAddress,
+          billing_address: sanitizedBillingAddress,
           subtotal_cents,
           shipping_cents,
           tax_cents,
@@ -108,8 +128,11 @@ export class OrderService extends BaseService {
           source: orderData.source || 'web',
           status: 'pending',
           payment_status: 'pending',
-          user_id: userId
+          user_id: userId || null
         }
+
+        console.log('🔥 ORDER SERVICE: About to insert order')
+        console.log('🔥 ORDER SERVICE: Order data:', JSON.stringify(orderInsert, null, 2))
 
         const orderResult = await this.client
           .from('orders')
@@ -117,9 +140,15 @@ export class OrderService extends BaseService {
           .select()
           .single()
 
-        if (orderResult.error) return orderResult
+        console.log('🔥 ORDER SERVICE: Order insert result:', JSON.stringify(orderResult, null, 2))
+
+        if (orderResult.error) {
+          console.log('🔥 ORDER SERVICE: Order insert failed with error:', JSON.stringify(orderResult.error, null, 2))
+          return orderResult
+        }
 
         const orderId = orderResult.data.id
+        console.log('🔥 ORDER SERVICE: Order created successfully with ID:', orderId)
 
         // Get product snapshots and create order items
         const orderItems: TablesInsert<'order_items'>[] = []
@@ -155,6 +184,10 @@ export class OrderService extends BaseService {
         }
 
         // Insert order items
+        console.log('🔥 ORDER SERVICE: About to insert order items')
+        console.log('🔥 ORDER SERVICE: Order ID:', orderId)
+        console.log('🔥 ORDER SERVICE: Order items to insert:', JSON.stringify(orderItems, null, 2))
+        
         const itemsResult = await this.client
           .from('order_items')
           .insert(orderItems)
@@ -168,7 +201,12 @@ export class OrderService extends BaseService {
             )
           `)
 
-        if (itemsResult.error) return itemsResult
+        console.log('🔥 ORDER SERVICE: Items insert result:', JSON.stringify(itemsResult, null, 2))
+        
+        if (itemsResult.error) {
+          console.log('🔥 ORDER SERVICE: Items insert failed with error:', JSON.stringify(itemsResult.error, null, 2))
+          return itemsResult
+        }
 
         // Create initial status history
         await this.client
@@ -195,10 +233,11 @@ export class OrderService extends BaseService {
     )
   }
 
-  // Get Orders with filters and pagination
+  // Get Orders with filters and pagination (optimized with incremental updates)
   async getOrders(
     filters: OrderFilters = {},
-    options: QueryOptions = {}
+    options: QueryOptions = {},
+    lastSyncTimestamp?: number
   ): Promise<ServiceResponse<PaginatedResponse<OrderWithItems>>> {
     const {
       page = 1,
@@ -215,10 +254,14 @@ export class OrderService extends BaseService {
       user_id
     } = filters
 
-    const cacheKey = `orders:${JSON.stringify({ filters, options })}`
+    // Generate cache key including lastSyncTimestamp for incremental updates
+    const cacheKey = lastSyncTimestamp 
+      ? `orders:incremental:${JSON.stringify({ filters, options, lastSyncTimestamp })}`
+      : `orders:${JSON.stringify({ filters, options })}`
 
     return this.executeQuery(
       async () => {
+        // Use real orders table instead of materialized view to get all data
         let query = this.client
           .from('orders')
           .select(`
@@ -229,10 +272,18 @@ export class OrderService extends BaseService {
                 id,
                 name,
                 slug,
-                brand:brands(name)
+                brand:brands(name),
+                product_images(url, alt_text, image_type, display_order)
               )
             )
           `, { count: 'exact' })
+
+        // Apply incremental filter if lastSyncTimestamp provided
+        if (lastSyncTimestamp) {
+          const syncDate = new Date(lastSyncTimestamp).toISOString()
+          query = query.gte('updated_at', syncDate)
+          console.log('🔄 Incremental update: loading orders modified after', syncDate)
+        }
 
         // Apply filters
         if (status?.length) {
@@ -268,9 +319,12 @@ export class OrderService extends BaseService {
 
         if (result.error) return result
 
+        // Data comes directly from orders table with relations, no transformation needed
+        const transformedData = result.data || []
+
         return {
           data: this.buildPaginatedResponse(
-            result.data || [],
+            transformedData,
             result.count,
             page,
             limit
@@ -279,7 +333,8 @@ export class OrderService extends BaseService {
         }
       },
       cacheKey,
-      1 * 60 * 1000 // 1 minute cache for order listings
+      // Use shorter cache for incremental updates, longer for full loads
+      lastSyncTimestamp ? 2 * 60 * 1000 : 15 * 60 * 1000 // 2min for incremental, 15min for full
     )
   }
 
@@ -300,7 +355,8 @@ export class OrderService extends BaseService {
               id,
               name,
               slug,
-              brand:brands(name)
+              brand:brands(name),
+              product_images(url, alt_text, image_type, display_order)
             )
           )
         `
@@ -316,7 +372,7 @@ export class OrderService extends BaseService {
           .single()
       },
       cacheKey,
-      2 * 60 * 1000 // 2 minutes cache for individual orders
+      30 * 60 * 1000 // 30 minutes cache for individual orders (admin optimization)
     )
   }
 
@@ -336,7 +392,8 @@ export class OrderService extends BaseService {
                 id,
                 name,
                 slug,
-                brand:brands(name)
+                brand:brands(name),
+                product_images(url, alt_text, image_type, display_order)
               )
             )
           `)
@@ -344,7 +401,7 @@ export class OrderService extends BaseService {
           .single()
       },
       cacheKey,
-      5 * 60 * 1000 // 5 minutes cache for order by number
+      45 * 60 * 1000 // 45 minutes cache for order by number (admin optimization)
     )
   }
 
@@ -387,8 +444,8 @@ export class OrderService extends BaseService {
             status: newStatus,
             previous_status: previousStatus,
             notes,
-            changed_by: changedBy,
-            automatic: !changedBy
+            changed_by: changedBy === 'admin' ? null : changedBy,
+            automatic: !changedBy || changedBy === 'admin'
           })
 
         if (historyResult.error) return historyResult
@@ -396,6 +453,7 @@ export class OrderService extends BaseService {
         // Clear order cache
         this.clearCache(`order:${orderId}`)
         this.clearCache('orders:')
+        this.clearCache('order_number:')
 
         return { data: true, error: null }
       },
@@ -433,6 +491,7 @@ export class OrderService extends BaseService {
         // Clear order cache
         this.clearCache(`order:${orderId}`)
         this.clearCache('orders:')
+        this.clearCache('order_number:')
 
         return { data: !result.error, error: result.error }
       },
@@ -468,13 +527,14 @@ export class OrderService extends BaseService {
             order_id: orderId,
             status: 'cancelled',
             notes: reason || 'Orden cancelada',
-            changed_by: cancelledBy,
-            automatic: !cancelledBy
+            changed_by: cancelledBy === 'admin' ? null : cancelledBy,
+            automatic: !cancelledBy || cancelledBy === 'admin'
           })
 
         // Clear order cache
         this.clearCache(`order:${orderId}`)
         this.clearCache('orders:')
+        this.clearCache('order_number:')
 
         return { data: true, error: null }
       },
@@ -483,12 +543,64 @@ export class OrderService extends BaseService {
     )
   }
 
-  // Get user orders
+  // Get user orders (direct query for user access)
   async getUserOrders(
     userId: string,
     options: QueryOptions = {}
   ): Promise<ServiceResponse<PaginatedResponse<OrderWithItems>>> {
-    return this.getOrders({ user_id: userId }, options)
+    const {
+      page = 1,
+      limit = 20,
+      sortBy = 'created_at',
+      sortOrder = 'desc'
+    } = options
+
+    const cacheKey = `user_orders:${userId}:${JSON.stringify({ options })}`
+
+    return this.executeQuery(
+      async () => {
+        // Query orders table directly (not admin view) for user access
+        let query = this.client
+          .from('orders')
+          .select(`
+            *,
+            order_items(
+              *,
+              product:products(
+                id,
+                name,
+                slug,
+                brand:brands(name),
+                product_images(url, alt_text, image_type, display_order)
+              )
+            )
+          `, { count: 'exact' })
+          .eq('user_id', userId)
+
+        // Apply sorting
+        query = query.order(sortBy, { ascending: sortOrder === 'asc' })
+
+        // Apply pagination
+        const from = (page - 1) * limit
+        query = query.range(from, from + limit - 1)
+
+        const result = await query
+
+        if (result.error) return result
+
+        return {
+          data: this.buildPaginatedResponse(
+            result.data || [],
+            result.count,
+            page,
+            limit
+          ),
+          error: null
+        }
+      },
+      cacheKey,
+      5 * 60 * 1000 // 5 minutes cache for user orders
+    )
   }
 
   // Check if user can access order
@@ -509,7 +621,7 @@ export class OrderService extends BaseService {
         }
       },
       `order_access:${orderId}:${userEmail || 'user'}`,
-      5 * 60 * 1000 // 5 minutes cache for access checks
+      20 * 60 * 1000 // 20 minutes cache for access checks (admin optimization)
     )
   }
 
@@ -517,6 +629,7 @@ export class OrderService extends BaseService {
   clearOrderCache(orderId?: string): void {
     if (orderId) {
       this.clearCache(`order:${orderId}`)
+      this.clearCache('order_number:')
     } else {
       this.clearCache('orders:')
       this.clearCache('order:')

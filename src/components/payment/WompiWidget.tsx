@@ -8,15 +8,13 @@ import WompiService, {
   type WompiAddress,
   WOMPI_CONFIG 
 } from '../../services/wompi'
+import { stockReservationService } from '../../services/StockReservationService'
+import { useCartStore } from '../../stores/cartStore'
 
 // Global Wompi interface for TypeScript
 declare global {
   interface Window {
-    $wompi?: {
-      widget: {
-        render: (containerId: string, config: WompiWidgetConfig, callback: WompiCallback) => void
-      }
-    }
+    WidgetCheckout?: any
   }
 }
 
@@ -86,10 +84,17 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
         customerData,
         shippingAddress
       })
+      
+      // Debug: Check configuration
+      console.log('Wompi Config:', config)
+      console.log('Public Key:', config.publicKey)
+      console.log('Signature:', config.signature)
+      
       setWidgetConfig(config)
       setError(null)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Error al configurar el widget de pago'
+      console.error('Widget config error:', err)
       setError(errorMessage)
       onError(errorMessage)
     }
@@ -98,10 +103,13 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
   // Load Wompi script dynamically
   const loadWompiScript = useCallback(() => {
     if (scriptLoadedRef.current || document.querySelector('script[src*="wompi"]')) {
+      console.log('Wompi script already loaded')
       setScriptLoaded(true)
       return Promise.resolve()
     }
 
+    console.log('Loading Wompi script from:', WOMPI_CONFIG.WIDGET_URL)
+    
     return new Promise<void>((resolve, reject) => {
       const script = document.createElement('script')
       script.src = WOMPI_CONFIG.WIDGET_URL
@@ -109,12 +117,15 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
       script.defer = true
       
       script.onload = () => {
+        console.log('Wompi script loaded successfully')
+        console.log('Window.WidgetCheckout available:', !!window.WidgetCheckout)
         scriptLoadedRef.current = true
         setScriptLoaded(true)
         resolve()
       }
       
-      script.onerror = () => {
+      script.onerror = (e) => {
+        console.error('Failed to load Wompi script:', e)
         const errorMsg = 'Error al cargar el sistema de pagos'
         setError(errorMsg)
         reject(new Error(errorMsg))
@@ -124,21 +135,63 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
     })
   }, [])
 
+  // Release payment reservations helper function
+  const releasePaymentReservations = useCallback(async () => {
+    try {
+      const reservationsData = sessionStorage.getItem('payment_reservations')
+      if (!reservationsData) {
+        console.log('⚠️ No payment reservations found to release')
+        return
+      }
+
+      const reservationIds = JSON.parse(reservationsData)
+      console.log('🔓 Releasing payment reservations:', reservationIds)
+
+      for (const reservationId of reservationIds) {
+        const result = await stockReservationService.releaseReservation(reservationId)
+        if (result.success) {
+          console.log(`✅ Released reservation ${reservationId}`)
+        } else {
+          console.error(`❌ Failed to release reservation ${reservationId}:`, result.error)
+        }
+      }
+
+      // Clear the reservations from session storage
+      sessionStorage.removeItem('payment_reservations')
+      console.log('🧹 Cleared payment reservations from session storage')
+    } catch (error) {
+      console.error('❌ Error releasing payment reservations:', error)
+    }
+  }, [])
+
   // Handle payment callback
-  const handlePaymentCallback = useCallback((data: WompiCallbackData) => {
+  const handlePaymentCallback = useCallback(async (data: WompiCallbackData) => {
+    console.log('🔍 handlePaymentCallback called with data:', data)
     setIsLoading(false)
     
     if (data.error) {
+      console.log('❌ Payment callback has error:', data.error)
+      // Release stock reservations when there's a callback error
+      await releasePaymentReservations()
       toast.error(`Error en el pago: ${data.error}`)
       onError(data.error)
       return
     }
 
     const { transaction } = data
+    console.log('💳 Processing transaction:', transaction)
     
     // Log transaction for debugging in sandbox
     if (WompiService.isSandbox()) {
       console.log('Wompi Transaction:', transaction)
+    }
+    
+    if (!transaction) {
+      console.log('❌ No transaction in callback data')
+      // Release stock reservations when no transaction received
+      await releasePaymentReservations()
+      onError('No se recibió información de la transacción')
+      return
     }
 
     switch (transaction.status) {
@@ -153,51 +206,83 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
         break
         
       case 'DECLINED':
+        // Release stock reservations when payment is declined
+        await releasePaymentReservations()
         toast.error('Pago rechazado. Intenta con otro método de pago.')
         onError('Pago rechazado por la entidad financiera')
         break
         
       case 'VOIDED':
+        // Release stock reservations when payment is voided
+        await releasePaymentReservations()
         toast.error('Pago cancelado.')
         onError('Pago cancelado por el usuario')
         break
         
       case 'ERROR':
+        // Release stock reservations when payment has error
+        await releasePaymentReservations()
         toast.error('Error en el procesamiento del pago.')
         onError('Error técnico en el procesamiento')
         break
         
       default:
+        // Release stock reservations for unknown states (safety measure)
+        await releasePaymentReservations()
         toast.error('Estado de pago desconocido.')
         onError(`Estado desconocido: ${transaction.status}`)
     }
   }, [onSuccess, onError, onPending])
 
-  // Initialize widget when script is loaded and config is ready
-  useEffect(() => {
-    if (!scriptLoaded || !widgetConfig || !widgetContainerRef.current) {
+  // Initialize Wompi widget instance
+  const initializeWidget = useCallback(() => {
+    if (!scriptLoaded || !widgetConfig || !window.WidgetCheckout) {
       return
     }
 
-    const containerId = `wompi-widget-${Date.now()}`
-    widgetContainerRef.current.id = containerId
-
     try {
-      // Clear previous widget content
-      widgetContainerRef.current.innerHTML = ''
+      console.log('Initializing Wompi widget with config:', widgetConfig)
       
-      // Render widget
-      if (window.$wompi?.widget?.render) {
-        window.$wompi.widget.render(containerId, widgetConfig, handlePaymentCallback)
-      } else {
-        throw new Error('Widget de Wompi no disponible')
+      // Configuration according to official docs
+      const checkoutConfig = {
+        currency: 'COP',
+        amountInCents: widgetConfig.amountInCents,
+        reference: widgetConfig.reference,
+        publicKey: widgetConfig.publicKey,
+        signature: {
+          integrity: widgetConfig.signature
+        },
+        customerData: {
+          email: widgetConfig.customerEmail,
+          fullName: widgetConfig.customerData?.full_name,
+          phoneNumber: widgetConfig.customerData?.phone_number,
+          phoneNumberPrefix: '+57',
+          legalId: widgetConfig.customerData?.legal_id,
+          legalIdType: widgetConfig.customerData?.legal_id_type
+        }
       }
+      
+      console.log('Final Wompi checkout config:', checkoutConfig)
+      console.log('Testing minimal config first')
+      
+      const checkout = new window.WidgetCheckout(checkoutConfig)
+      
+      // Store checkout instance for later use
+      widgetContainerRef.current = checkout
+      console.log('✅ Widget stored successfully, button should be enabled now')
+      
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Error al inicializar el widget'
+      console.error('Widget initialization error:', err)
       setError(errorMessage)
       onError(errorMessage)
     }
-  }, [scriptLoaded, widgetConfig, handlePaymentCallback, onError])
+  }, [scriptLoaded, widgetConfig, onError])
+
+  // Initialize widget when ready
+  useEffect(() => {
+    initializeWidget()
+  }, [initializeWidget])
 
   // Load script on mount
   useEffect(() => {
@@ -207,16 +292,116 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
   }, [loadWompiScript])
 
   // Handle pay button click
-  const handlePayClick = useCallback(() => {
-    if (disabled || !isValidAmount || error) {
+  const handlePayClick = useCallback(async () => {
+    if (disabled || !isValidAmount || error || !widgetContainerRef.current) {
       return
     }
     
+    const { items } = useCartStore.getState()
     setIsLoading(true)
     
-    // The widget will handle the payment flow
-    // Loading state will be managed by the callback
-  }, [disabled, isValidAmount, error])
+    try {
+      // STEP 1: Reserve stock for 5 minutes during payment (Amazon pattern)
+      // Note: Stock verification already done in PaymentSection, this is the final reservation
+      console.log('Reserving stock for payment (5 minutes)...')
+      const cartItems = items.map(item => ({
+        productId: item.product.id,
+        quantity: item.quantity
+      }))
+      
+      const reservationResult = await stockReservationService.reserveStockForPayment(cartItems)
+      
+      if (!reservationResult.success) {
+        setIsLoading(false)
+        onError(reservationResult.error?.message || 'Stock no disponible para el pago')
+        return
+      }
+      
+      // Store reservation IDs for later commit/release
+      sessionStorage.setItem('payment_reservations', JSON.stringify(reservationResult.data))
+      console.log('Stock reserved for payment:', reservationResult.data)
+      
+      // STEP 2: Open Wompi widget
+      widgetContainerRef.current.open((result: any) => {
+        console.log('🔍 Wompi widget result:', result)
+        console.log('🔍 Result type:', typeof result)
+        console.log('🔍 Has transaction:', !!result.transaction)
+        console.log('🔍 Has error:', !!result.error)
+        console.log('🔍 Transaction details:', result.transaction)
+        console.log('🔍 Error details:', result.error)
+        
+        handlePaymentCallback({
+          transaction: result.transaction,
+          error: result.error
+        })
+      })
+    } catch (err) {
+      console.error('Error in payment process:', err)
+      setIsLoading(false)
+      
+      // Release any stock reservations on error
+      try {
+        const reservationsJson = sessionStorage.getItem('payment_reservations')
+        if (reservationsJson) {
+          const reservationIds: string[] = JSON.parse(reservationsJson)
+          const stockService = await import('../../services/StockReservationService')
+          await stockService.stockReservationService.releasePaymentReservations(reservationIds)
+          sessionStorage.removeItem('payment_reservations')
+          console.log('✅ Payment reservations released after widget error')
+        }
+        
+        // Also cleanup any other expired reservations
+        const stockService = await import('../../services/StockReservationService')
+        await stockService.stockReservationService.cleanupExpiredReservations()
+        console.log('🧹 Cleaned up expired reservations after widget error')
+      } catch (releaseError) {
+        console.error('Failed to release payment reservations after widget error:', releaseError)
+      }
+      
+      onError('Error al procesar el pago')
+    }
+  }, [disabled, isValidAmount, error, handlePaymentCallback, onError])
+
+  // Cleanup effect to release stock reservations on component unmount or page navigation
+  useEffect(() => {
+    const handleBeforeUnload = async () => {
+      // Short delay to allow any ongoing commit operations to complete
+      await new Promise(resolve => setTimeout(resolve, 100))
+      
+      const reservationsJson = sessionStorage.getItem('payment_reservations')
+      if (reservationsJson) {
+        try {
+          const reservationIds: string[] = JSON.parse(reservationsJson)
+          await stockReservationService.releasePaymentReservations(reservationIds)
+          sessionStorage.removeItem('payment_reservations')
+          console.log('✅ Payment reservations released on page unload')
+        } catch (error) {
+          console.error('Failed to release reservations on unload:', error)
+        }
+      }
+      
+      // Only cleanup expired reservations when user navigates away during payment
+      // Skip if this is a redirect after successful payment
+      if (!window.location.href.includes('/order-confirmation/')) {
+        try {
+          await stockReservationService.cleanupExpiredReservations()
+          console.log('🧹 Cleaned up expired reservations on page unload')
+        } catch (error) {
+          console.error('Failed to cleanup expired reservations on unload:', error)
+        }
+      } else {
+        console.log('✅ Skipping cleanup on successful payment redirect')
+      }
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      // Also try to release on component unmount
+      handleBeforeUnload()
+    }
+  }, [])
 
   // Render component
   if (error) {
@@ -282,12 +467,43 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
         </div>
       </div>
 
-      {/* Widget container */}
-      <div 
-        ref={widgetContainerRef}
-        className="wompi-widget-container"
-        style={{ minHeight: '60px' }}
-      />
+      {/* Payment button */}
+      <div className="text-center">
+        <button
+          onClick={() => {
+            console.log('🖱️ Button clicked!')
+            console.log('Button state:', {
+              disabled,
+              isLoading,
+              hasWidget: !!widgetContainerRef.current
+            })
+            handlePayClick()
+          }}
+          disabled={disabled || isLoading || !widgetContainerRef.current}
+          className="w-full max-w-md mx-auto px-8 py-4 bg-blue-600 text-white text-lg font-semibold rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+        >
+          {isLoading ? (
+            <span className="flex items-center justify-center gap-2">
+              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+              Procesando pago...
+            </span>
+          ) : disabled ? (
+            'Verificando disponibilidad...'
+          ) : (
+            'Pagar con Wompi'
+          )}
+        </button>
+        
+        {/* Disabled state explanation */}
+        {disabled && !isLoading && (
+          <p className="text-xs text-gray-500 mt-2">
+            {!widgetContainerRef.current 
+              ? 'Inicializando sistema de pago...'
+              : 'El botón se habilitará una vez verificada la disponibilidad de stock'
+            }
+          </p>
+        )}
+      </div>
 
       {/* Loading overlay */}
       {isLoading && (

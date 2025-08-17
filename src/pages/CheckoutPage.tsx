@@ -9,11 +9,11 @@ import {
 import { CheckoutSteps } from '../components/features/CheckoutSteps'
 import { ShippingForm } from '../components/features/ShippingForm'
 import { BillingForm } from '../components/features/BillingForm'
-import { PaymentForm } from '../components/features/PaymentForm'
 import { CheckoutReview } from '../components/features/CheckoutReview'
 import { useCheckoutStore } from '../stores/checkoutStore'
 import { useCartStore } from '../stores/cartStore'
 import { toast } from 'react-hot-toast'
+import { stockReservationService } from '../services/StockReservationService'
 
 const CheckoutPage: React.FC = () => {
   const navigate = useNavigate()
@@ -27,8 +27,14 @@ const CheckoutPage: React.FC = () => {
     goToPreviousStep,
     validateStep,
     setOrderNotes,
-    orderNotes
+    orderNotes,
+    resetCheckout
   } = useCheckoutStore()
+
+  // Reset checkout when component mounts (clean slate)
+  useEffect(() => {
+    resetCheckout()
+  }, [])
 
   const { items, getTotalPrice, getTotalItems } = useCartStore()
   const total = getTotalPrice() / 100 // Convert from cents to pesos
@@ -41,6 +47,9 @@ const CheckoutPage: React.FC = () => {
       navigate('/cart')
     }
   }, [itemCount, navigate])
+
+  // Amazon pattern: No stock validation until payment
+  // Stock will be validated and reserved only when payment button is clicked
 
   // Auto progress when shipping info changes and is complete
   useEffect(() => {
@@ -69,8 +78,6 @@ const CheckoutPage: React.FC = () => {
         toast.success('Información de envío guardada')
       } else if (currentStep === 'billing') {
         toast.success('Información de facturación guardada')
-      } else if (currentStep === 'payment') {
-        toast.success('Método de pago seleccionado')
       }
       goToNextStep()
     } else {
@@ -88,8 +95,6 @@ const CheckoutPage: React.FC = () => {
         return <ShippingForm />
       case 'billing':
         return <BillingForm />
-      case 'payment':
-        return <PaymentForm />
       case 'review':
         return <CheckoutReview />
       default:
@@ -103,8 +108,6 @@ const CheckoutPage: React.FC = () => {
         return 'Información de envío'
       case 'billing':
         return 'Datos de facturación'
-      case 'payment':
-        return 'Método de pago'
       case 'review':
         return 'Confirmar pedido'
       default:
@@ -125,8 +128,6 @@ const CheckoutPage: React.FC = () => {
                   shippingInfo.address?.department)
       case 'billing':
         return true // Implement billing validation if needed
-      case 'payment':
-        return true // Implement payment validation if needed
       case 'review':
         return true // Review step can always proceed
       default:
@@ -225,7 +226,7 @@ const CheckoutPage: React.FC = () => {
                           Procesando...
                         </span>
                       ) : (
-                        currentStep === 'payment' ? 'Revisar pedido' : 'Continuar'
+                        currentStep === 'billing' ? 'Revisar pedido' : 'Continuar'
                       )}
                     </button>
                   </div>
@@ -278,7 +279,7 @@ const CheckoutPage: React.FC = () => {
                           {item.product.name}
                         </p>
                         <p className="text-xs text-gray-600">
-                          {item.product.brands?.name || 'Sin marca'} • Cant: {item.quantity}
+                          {item.product.brands?.name || (typeof item.product.brand === 'string' ? item.product.brand : item.product.brand?.name) || 'Sin marca'} • Cant: {item.quantity}
                         </p>
                       </div>
                       <p className="text-sm font-medium text-gray-900">

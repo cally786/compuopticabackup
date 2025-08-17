@@ -893,6 +893,100 @@ export class ProductVariantService extends BaseService {
   }
 
   /**
+   * Copy ALL images from one product to another (bulk operation)
+   * This implements the "usar las imgs de esta variante" functionality
+   */
+  async copyAllImagesFromProduct(
+    sourceProductId: string,
+    targetProductId: string
+  ): Promise<ServiceResponse<{ copiedCount: number, images: any[] }>> {
+    try {
+      console.log('🔗 Copying ALL images from product:', { sourceProductId, targetProductId })
+      
+      // Get all images from source product
+      const { data: sourceImages, error: sourceError } = await this.client
+        .from('product_images')
+        .select('*')
+        .eq('product_id', sourceProductId)
+        .order('display_order', { ascending: true })
+
+      if (sourceError) {
+        console.error('Error fetching source images:', sourceError)
+        return { data: null, error: sourceError.message }
+      }
+
+      if (!sourceImages || sourceImages.length === 0) {
+        console.log('ℹ️ No images found in source product')
+        return { data: { copiedCount: 0, images: [] }, error: null }
+      }
+
+      // Get target product's current max display order
+      const { data: maxOrderResult } = await this.client
+        .from('product_images')
+        .select('display_order')
+        .eq('product_id', targetProductId)
+        .order('display_order', { ascending: false })
+        .limit(1)
+        .single()
+
+      let nextDisplayOrder = (maxOrderResult?.display_order || 0) + 1
+
+      // Create image records for target product
+      const newImageRecords = sourceImages.map(img => ({
+        product_id: targetProductId,
+        url: img.url, // Same image URL - shared reference
+        alt_text: img.alt_text,
+        title: img.title,
+        image_type: img.image_type,
+        display_order: nextDisplayOrder++, // Increment for each image
+        width: img.width,
+        height: img.height,
+        file_size_bytes: img.file_size_bytes,
+        mime_type: img.mime_type,
+        format: img.format,
+        storage_path: img.storage_path,
+        thumbnail_url: img.thumbnail_url,
+        medium_url: img.medium_url,
+        webp_url: img.webp_url,
+        avif_url: img.avif_url,
+        is_active: true,
+        is_primary: false, // Shared images are not primary by default
+        is_catalog_image: false, // Shared images are not catalog by default
+        catalog_priority: 0,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }))
+
+      // Insert all new image records at once
+      const { data: insertedImages, error: insertError } = await this.client
+        .from('product_images')
+        .insert(newImageRecords)
+        .select()
+
+      if (insertError) {
+        console.error('Error inserting bulk images:', insertError)
+        return { data: null, error: insertError.message }
+      }
+
+      console.log(`✅ Successfully copied ${insertedImages.length} images from ${sourceProductId} to ${targetProductId}`)
+      
+      return { 
+        data: { 
+          copiedCount: insertedImages.length,
+          images: insertedImages 
+        }, 
+        error: null 
+      }
+    } catch (error) {
+      console.error('Exception copying all images:', error)
+      return { 
+        data: null, 
+        error: `Error copying all images: ${error}` 
+      }
+    }
+  }
+
+  /**
    * Check if product can be safely modified (not locked by variant relationships)
    */
   async canModifyProduct(productId: string): Promise<ServiceResponse<{

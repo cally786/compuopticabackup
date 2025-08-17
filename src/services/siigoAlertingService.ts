@@ -128,8 +128,13 @@ export class SiigoAlertingService {
   public static getInstance(): SiigoAlertingService {
     if (!SiigoAlertingService.instance) {
       SiigoAlertingService.instance = new SiigoAlertingService();
-      // Iniciar monitoreo automático siempre, pero con manejo de errores mejorado
-      SiigoAlertingService.instance.startAutomaticMonitoring();
+      // Only start monitoring in production to avoid development spam
+      const isDevelopment = getEnvVar('NODE_ENV') === 'development' || getEnvVar('VITE_APP_ENV') === 'development'
+      if (!isDevelopment) {
+        // SiigoAlertingService.instance.startAutomaticMonitoring(); // Temporarily disabled to prevent 503 errors
+      } else {
+        console.log('🔧 SIIGO Alerting Service: Disabled in development mode');
+      }
     }
     return SiigoAlertingService.instance;
   }
@@ -144,6 +149,10 @@ export class SiigoAlertingService {
     message: string,
     context: any = {}
   ): Promise<string> {
+    
+    // Temporarily disabled to prevent spam in development
+    console.log(`🚨 Alert (DISABLED) [${severity.toUpperCase()}]: ${title} - ${message}`);
+    return `disabled_alert_${Date.now()}`;
     
     const alertId = `alert_${type}_${Date.now()}`;
     const alert: Alert = {

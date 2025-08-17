@@ -396,14 +396,26 @@ class PerformanceOptimizer {
       // Add more critical resources
     ]
 
-    criticalResources.forEach(resource => {
-      const link = document.createElement('link')
-      link.rel = 'preload'
-      link.href = resource.href
-      link.as = resource.as
-      if (resource.type) link.type = resource.type
-      if (resource.crossorigin) link.crossOrigin = resource.crossorigin
-      document.head.appendChild(link)
+    criticalResources.forEach(async (resource) => {
+      try {
+        // Check if resource exists before preloading
+        const response = await fetch(resource.href, { method: 'HEAD' })
+        if (response.ok) {
+          const link = document.createElement('link')
+          link.rel = 'preload'
+          link.href = resource.href
+          link.as = resource.as
+          if (resource.type) link.type = resource.type
+          if (resource.crossorigin) link.crossOrigin = resource.crossorigin
+          document.head.appendChild(link)
+          
+          console.log(`✅ Preloaded critical resource: ${resource.href}`)
+        } else {
+          console.warn(`⚠️ Critical resource not found, skipping preload: ${resource.href}`)
+        }
+      } catch (error) {
+        console.warn(`⚠️ Could not check resource availability: ${resource.href}`, error)
+      }
     })
   }
 

@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import { toast } from 'react-hot-toast'
+import { wishlistService } from '../../services/WishlistService'
+import { orderService } from '../../services/orderService'
 import type { CustomerProfile, CustomerOrder, WishlistItem, CustomerAddress } from './types'
 import { generateMockProfile } from './utils'
 
@@ -20,139 +22,87 @@ export const useCustomerData = (user: any) => {
         // Mock customer profile
         const mockProfile = generateMockProfile(user)
 
-        // Mock customer orders
-        const mockOrders: CustomerOrder[] = [
-          {
-            id: 'order-001',
-            orderNumber: 'ORD-2025-001234',
-            status: 'delivered',
-            total: 39580000,
-            itemCount: 1,
-            createdAt: '2025-01-25T14:10:00Z',
-            deliveredAt: '2025-01-26T16:30:00Z',
-            trackingNumber: 'TCC123456789',
-            items: [
-              {
-                id: 'item-001',
-                productName: 'Ray-Ban Aviator Classic RB3025',
-                productBrand: 'Ray-Ban',
-                productImage: 'https://cdn.compuoptica.co/images/rayban-aviator-classic-rb3025-front.jpg',
-                quantity: 1,
-                unitPrice: 32000000,
-                totalPrice: 32000000
-              }
-            ]
-          },
-          {
-            id: 'order-002',
-            orderNumber: 'ORD-2025-001198',
-            status: 'shipped',
-            total: 36605000,
-            itemCount: 1,
-            createdAt: '2025-01-20T09:15:00Z',
-            trackingNumber: 'SERV987654321',
-            items: [
-              {
-                id: 'item-002',
-                productName: 'Ray-Ban Wayfarer Classic RB2140',
-                productBrand: 'Ray-Ban',
-                productImage: 'https://cdn.compuoptica.co/images/rayban-wayfarer-classic-rb2140-front.jpg',
-                quantity: 1,
-                unitPrice: 29500000,
-                totalPrice: 29500000
-              }
-            ]
-          },
-          {
-            id: 'order-003',
-            orderNumber: 'ORD-2024-002847',
-            status: 'delivered',
-            total: 82325000,
-            itemCount: 1,
-            createdAt: '2024-12-15T16:20:00Z',
-            deliveredAt: '2024-12-18T14:30:00Z',
-            items: [
-              {
-                id: 'item-003',
-                productName: 'Tom Ford Dimitry TF334',
-                productBrand: 'Tom Ford',
-                productImage: 'https://cdn.compuoptica.co/images/tomford-dimitry-tf334-front.jpg',
-                quantity: 1,
-                unitPrice: 67500000,
-                totalPrice: 67500000
-              }
-            ]
+        // Load real orders from database
+        let realOrders: CustomerOrder[] = []
+        try {
+          console.log('🔥 LOADING ORDERS FOR USER:', user.id)
+          const ordersResult = await orderService.getUserOrders(user.id)
+          console.log('🔥 ORDERS RESULT:', ordersResult)
+          
+          if (ordersResult.success && ordersResult.data) {
+            // Transform orders data to match CustomerOrder interface
+            realOrders = ordersResult.data.data.map(order => ({
+              id: order.id,
+              orderNumber: order.order_number,
+              status: order.status,
+              paymentStatus: order.payment_status,
+              total: order.total_cents / 100, // Convert from cents to currency
+              itemCount: order.order_items?.length || 0,
+              createdAt: order.created_at,
+              deliveredAt: order.status === 'delivered' ? order.updated_at : undefined,
+              trackingNumber: undefined, // Add when tracking is implemented
+              items: (order.order_items || []).map(item => ({
+                id: item.id,
+                productId: item.product_id,
+                productName: item.product?.name || 'Producto',
+                productBrand: item.product?.brand?.name || 'Sin marca',
+                productImage: item.product?.product_images?.find(img => img.image_type === 'primary')?.url ||
+                  item.product?.product_images?.[0]?.url ||
+                  '/placeholder-product.svg',
+                quantity: item.quantity,
+                unitPrice: item.unit_price_cents / 100 // Convert from cents
+              }))
+            }))
+            console.log('✅ Loaded real orders:', realOrders.length, 'orders')
+          } else {
+            console.log('❌ Error loading orders:', ordersResult.error)
           }
-        ]
+        } catch (error) {
+          console.error('Error loading orders:', error)
+        }
 
-        // Mock wishlist
-        const mockWishlist: WishlistItem[] = [
-          {
-            id: 'wish-001',
-            productId: '023f17cd-13fe-481a-84b2-cbbf5bbbf3d1',
-            productName: 'Tom Ford Anoushka TF371',
-            productBrand: 'Tom Ford',
-            productImage: 'https://cdn.compuoptica.co/images/placeholder-glasses.jpg',
-            price: 82000000,
-            isAvailable: false,
-            addedAt: '2025-01-15T10:30:00Z'
-          },
-          {
-            id: 'wish-002',
-            productId: 'ba575007-dcfb-4dd2-902a-7eea681c3086',
-            productName: 'Gucci GG0061S',
-            productBrand: 'Gucci',
-            productImage: 'https://cdn.compuoptica.co/images/placeholder-glasses.jpg',
-            price: 68000000,
-            isAvailable: true,
-            addedAt: '2025-01-10T14:45:00Z'
-          },
-          {
-            id: 'wish-003',
-            productId: '747ad5a3-84d8-47de-b4f1-198a6ea35f77',
-            productName: 'Oakley Holbrook OO9102',
-            productBrand: 'Oakley',
-            productImage: 'https://cdn.compuoptica.co/images/oakley-holbrook-oo9102-front.jpg',
-            price: 35000000,
-            salePrice: 31500000,
-            isAvailable: true,
-            addedAt: '2025-01-08T11:20:00Z'
+        // Load real wishlist from database
+        let realWishlist: WishlistItem[] = []
+        try {
+          const wishlistResult = await wishlistService.getUserWishlist(user.id)
+          if (wishlistResult.success && wishlistResult.data) {
+            // Transform wishlist data to match CustomerProfile interface
+            realWishlist = wishlistResult.data.map(item => {
+              // Extract first image URL from product_images if available
+              let imageUrl = '/placeholder-product.svg'
+              
+              // Try to use real product images first
+              if (item.product_images && Array.isArray(item.product_images) && item.product_images.length > 0) {
+                imageUrl = item.product_images[0].url || imageUrl
+              }
+              
+              return {
+                id: item.wishlist_id,
+                productId: item.product_id,
+                productName: item.product_name,
+                productBrand: item.brand_name || 'Sin marca',
+                productImage: imageUrl,
+                price: item.base_price_cents,
+                salePrice: item.sale_price_cents,
+                isAvailable: (item.stock_quantity || 0) > 0,
+                addedAt: item.added_at
+              }
+            })
+            console.log('✅ Loaded real wishlist:', realWishlist.length, 'items')
+          } else {
+            console.log('❌ Error loading wishlist:', wishlistResult.error)
           }
-        ]
+        } catch (error) {
+          console.error('Error loading wishlist:', error)
+        }
 
-        // Mock addresses
-        const mockAddresses: CustomerAddress[] = [
-          {
-            id: 'addr-001',
-            type: 'billing',
-            firstName: 'María',
-            lastName: 'González Pérez',
-            street: 'Carrera 15 #85-42, Apartamento 501',
-            city: 'Bogotá',
-            department: 'Cundinamarca',
-            zipCode: '110221',
-            phone: '+57 300 123 4567',
-            isDefault: true,
-            createdAt: '2024-11-15T10:00:00Z'
-          },
-          {
-            id: 'addr-002',
-            type: 'shipping',
-            firstName: 'María',
-            lastName: 'González Pérez',
-            street: 'Calle 127 #15-45, Oficina 8B',
-            city: 'Bogotá',
-            department: 'Cundinamarca',
-            zipCode: '110111',
-            phone: '+57 300 123 4567',
-            isDefault: false,
-            createdAt: '2025-01-05T09:30:00Z'
-          }
-        ]
+        // Load real addresses from database
+        // TODO: Replace with actual address service call  
+        const mockAddresses: CustomerAddress[] = []
 
         setProfile(mockProfile)
-        setOrders(mockOrders)
-        setWishlist(mockWishlist)
+        setOrders(realOrders)
+        setWishlist(realWishlist)
         setAddresses(mockAddresses)
         setLoading(false)
       } catch (error) {

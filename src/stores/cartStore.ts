@@ -55,8 +55,8 @@ interface CartGetters {
 
 type CartStore = CartState & CartActions & CartGetters
 
-const SHIPPING_RATE = 15000 // $15,000 COP standard shipping
-const TAX_RATE = 0.19 // 19% IVA in Colombia
+const SHIPPING_RATE = 15000 // $15,000 COP standard shipping (cart no longer adds this)
+const TAX_RATE = 0.0 // Prices incluyen IVA; no sumamos IVA adicional
 
 export const useCartStore = create<CartStore>()(
   persist(
@@ -266,11 +266,10 @@ export const useCartStore = create<CartStore>()(
         return get().items.reduce((total, item) => total + item.quantity, 0)
       },
 
+      // Only products total (in cents). Shipping and taxes handled in checkout
       getTotalPrice: () => {
         const subtotal = get().getSubtotal()
-        const shipping = get().getShipping()
-        const tax = get().getTax()
-        return subtotal + shipping + tax
+        return subtotal
       },
 
       getSubtotal: () => {
@@ -280,15 +279,13 @@ export const useCartStore = create<CartStore>()(
         }, 0)
       },
 
+      // Shipping handled dynamically per ciudad in checkout
       getShipping: () => {
-        const items = get().items
-        return items.length > 0 ? SHIPPING_RATE * 100 : 0 // Convert to cents
+        return 0
       },
 
-      getTax: () => {
-        const subtotal = get().getSubtotal()
-        return Math.round(subtotal * TAX_RATE)
-      },
+      // IVA ya está incluido en los precios de los productos
+      getTax: () => 0,
 
       getItemById: (productId: string) => {
         return get().items.find(item => item.product.id === productId)

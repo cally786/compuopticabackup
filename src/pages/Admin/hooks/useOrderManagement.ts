@@ -17,54 +17,159 @@ interface UseOrderManagementOptions {
 export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
   const { initialItemsPerPage = 15, enableBulkOperations = false } = options
 
+  // Session storage keys
+  const SESSION_KEYS = {
+    filters: 'compuoptica_admin_order_filters',
+    page: 'compuoptica_admin_order_page',
+    sortConfig: 'compuoptica_admin_order_sort',
+    lastSync: 'compuoptica_admin_order_last_sync'
+  }
+
+  // Load persisted state from sessionStorage
+  const loadPersistedState = <T>(key: string, defaultValue: T): T => {
+    try {
+      const stored = sessionStorage.getItem(key)
+      return stored ? JSON.parse(stored) : defaultValue
+    } catch {
+      return defaultValue
+    }
+  }
+
+  // Save state to sessionStorage
+  const saveToSession = <T>(key: string, value: T) => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      // Silent fail if sessionStorage is not available
+    }
+  }
+
   // Core state
   const [orders, setOrders] = useState<AdminOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Filter and search state
-  const [filters, setFilters] = useState<OrderFilters>({
-    search: '',
-    status: 'all',
-    paymentStatus: 'all',
-    dateRange: 'all'
-  })
+  // Filter and search state with persistence
+  const [filters, setFilters] = useState<OrderFilters>(() => 
+    loadPersistedState(SESSION_KEYS.filters, {
+      search: '',
+      status: 'all',
+      paymentStatus: 'all',
+      dateRange: 'all'
+    })
+  )
 
-  // Sorting state
-  const [sortConfig, setSortConfig] = useState<SortConfig>({
-    field: 'createdAt',
-    direction: 'desc'
-  })
+  // Sorting state with persistence
+  const [sortConfig, setSortConfig] = useState<SortConfig>(() =>
+    loadPersistedState(SESSION_KEYS.sortConfig, {
+      field: 'createdAt',
+      direction: 'desc'
+    })
+  )
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1)
+  // Pagination state with persistence
+  const [currentPage, setCurrentPage] = useState(() =>
+    loadPersistedState(SESSION_KEYS.page, 1)
+  )
   const [itemsPerPage] = useState(initialItemsPerPage)
 
   // Selection state (for bulk operations)
   const [selectedOrders, setSelectedOrders] = useState<string[]>([])
 
-  // Load orders from API
-  const loadOrders = useCallback(async () => {
+  // Last sync timestamp for incremental updates
+  const [lastSync, setLastSync] = useState(() =>
+    loadPersistedState(SESSION_KEYS.lastSync, Date.now())
+  )
+
+  // Load orders from API with incremental updates support
+  // Transform raw order data to expected format
+  const transformOrder = (rawOrder: any) => ({
+    ...rawOrder,
+    orderNumber: rawOrder.order_number,
+    user_id: rawOrder.user_id, // Include user_id for anon vs registered detection
+    customer: {
+      name: rawOrder.customer_name,
+      email: rawOrder.customer_email
+    },
+    items: (rawOrder.order_items || []).map((item: any) => ({
+      id: item.id,
+      productId: item.product_id,
+      productName: item.product?.name || 'Producto',
+      productBrand: item.product?.brand?.name || 'Sin marca',
+      quantity: item.quantity,
+      unitPrice: item.unit_price_cents / 100,
+      totalPrice: item.total_price_cents / 100
+    })),
+    total: rawOrder.total_cents,
+    status: rawOrder.status,
+    paymentStatus: rawOrder.payment_status,
+    createdAt: rawOrder.created_at,
+    updatedAt: rawOrder.updated_at
+  })
+
+  const loadOrders = useCallback(async (incremental = false) => {
     try {
-      setLoading(true)
+      setLoading(!incremental) // Don't show loading for incremental updates
       setError(null)
-      const result = await orderService.getOrders()
+      
+      const syncTimestamp = incremental ? lastSync : undefined
+      const result = await orderService.getOrders({}, {}, syncTimestamp)
+      
       if (result.success && result.data) {
-        setOrders(result.data)
+        if (incremental && result.data.data.length > 0) {
+          // Merge incremental updates with existing orders
+          setOrders(prev => {
+            const updatedOrdersMap = new Map()
+            
+            // Add existing orders to map
+            prev.forEach(order => updatedOrdersMap.set(order.id, order))
+            
+            // Update/add new orders
+            result.data!.data.forEach(order => {
+              updatedOrdersMap.set(order.id, transformOrder(order))
+            })
+            
+            return Array.from(updatedOrdersMap.values())
+          })
+          
+          console.log(`🔄 Incremental update: merged ${result.data.data.length} updated orders`)
+          toast.success(`${result.data.data.length} pedidos actualizados`)
+        } else {
+          // Full reload
+          setOrders(result.data.data.map(transformOrder))
+          if (!incremental) {
+            console.log(`📦 Full reload: loaded ${result.data.data.length} orders`)
+          }
+        }
+        
+        // Update lastSync timestamp
+        const newLastSync = Date.now()
+        setLastSync(newLastSync)
+        saveToSession(SESSION_KEYS.lastSync, newLastSync)
       } else {
         throw new Error(result.error?.message || 'Error fetching orders')
       }
     } catch (err) {
       setError('Error al cargar pedidos')
-      toast.error('Error al cargar pedidos')
+      if (!incremental) toast.error('Error al cargar pedidos')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [lastSync, SESSION_KEYS.lastSync])
 
   // Initial load
   useEffect(() => {
-    loadOrders()
+    loadOrders(false) // Full load on mount
+  }, []) // Remove loadOrders dependency to prevent loops
+
+  // Set up periodic incremental updates (every 5 minutes)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      console.log('⏰ Periodic incremental update triggered')
+      loadOrders(true) // Incremental update
+    }, 5 * 60 * 1000) // 5 minutes
+
+    return () => clearInterval(interval)
   }, [loadOrders])
 
   // Filter and sort orders
@@ -177,35 +282,58 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
 
   // Event handlers
   const handleSort = useCallback((field: SortConfig['field']) => {
-    setSortConfig(prev => ({
+    const newSortConfig = {
       field,
-      direction: prev.field === field && prev.direction === 'asc' ? 'desc' : 'asc'
-    }))
-  }, [])
+      direction: (sortConfig.field === field && sortConfig.direction === 'asc' ? 'desc' : 'asc') as 'asc' | 'desc'
+    }
+    setSortConfig(newSortConfig)
+    
+    // Persist sort config to sessionStorage
+    saveToSession(SESSION_KEYS.sortConfig, newSortConfig)
+  }, [sortConfig, SESSION_KEYS.sortConfig])
 
   const handleFiltersChange = useCallback((newFilters: Partial<OrderFilters>) => {
-    setFilters(prev => ({ ...prev, ...newFilters }))
+    const updatedFilters = { ...filters, ...newFilters }
+    setFilters(updatedFilters)
     setCurrentPage(1) // Reset to first page when filters change
-  }, [])
+    
+    // Persist filters and page to sessionStorage
+    saveToSession(SESSION_KEYS.filters, updatedFilters)
+    saveToSession(SESSION_KEYS.page, 1)
+  }, [filters, SESSION_KEYS.filters, SESSION_KEYS.page])
 
   const handleStatusUpdate = useCallback(async (orderId: string, newStatus: AdminOrder['status']) => {
     try {
-      const result = await orderService.updateOrderStatus(orderId, newStatus)
-      if (!result.success) {
-        throw new Error(result.error?.message || 'Error updating order status')
-      }
-      
+      // Optimistic update - update UI immediately
+      const updatedTimestamp = new Date().toISOString()
       setOrders(prev => prev.map(order => 
         order.id === orderId 
-          ? { ...order, status: newStatus, updatedAt: new Date().toISOString() }
+          ? { ...order, status: newStatus, updatedAt: updatedTimestamp }
           : order
       ))
       
+      // Update lastSync timestamp for incremental updates
+      const newLastSync = Date.now()
+      setLastSync(newLastSync)
+      saveToSession(SESSION_KEYS.lastSync, newLastSync)
+      
       toast.success(`Estado actualizado a ${newStatus}`)
+      
+      // Perform actual API call in background
+      const result = await orderService.updateOrderStatus(orderId, newStatus)
+      if (!result.success) {
+        // Revert optimistic update on failure
+        setOrders(prev => prev.map(order => 
+          order.id === orderId 
+            ? { ...order, status: order.status, updatedAt: order.updatedAt }
+            : order
+        ))
+        throw new Error(result.error?.message || 'Error updating order status')
+      }
     } catch (err) {
       toast.error('Error al actualizar estado')
     }
-  }, [])
+  }, [SESSION_KEYS.lastSync])
 
   const handleBulkStatusUpdate = useCallback(async (orderIds: string[], newStatus: AdminOrder['status']) => {
     try {
@@ -230,7 +358,10 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
 
   const handlePageChange = useCallback((page: number) => {
     setCurrentPage(page)
-  }, [])
+    
+    // Persist current page to sessionStorage
+    saveToSession(SESSION_KEYS.page, page)
+  }, [SESSION_KEYS.page])
 
   const handleSelectionChange = useCallback((orderIds: string[]) => {
     setSelectedOrders(orderIds)
@@ -272,7 +403,8 @@ export const useOrderManagement = (options: UseOrderManagementOptions = {}) => {
     handlePageChange,
     handleSelectionChange,
     clearSelection,
-    refreshOrders: loadOrders,
+    refreshOrders: () => loadOrders(false), // Force full reload
+    refreshIncremental: () => loadOrders(true), // Force incremental update
 
     // Bulk operations (only available if enabled)
     ...(enableBulkOperations && {

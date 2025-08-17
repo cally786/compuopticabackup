@@ -3,6 +3,7 @@ import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
 import { Layout } from './components/layout/Layout'
 import { useUserStore } from './stores/userStore'
+import { useStockReservationCleanup } from './hooks/useStockReservationCleanup'
 import { LandingPage } from './pages/Landing/LandingPage'
 import CatalogPage from './pages/CatalogPage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -18,17 +19,19 @@ import OrderManagement from './pages/Admin/OrderManagement'
 import AnalyticsDashboard from './pages/Admin/AnalyticsDashboard'
 import InventoryManagement from './pages/Admin/InventoryManagement'
 import EmailManagement from './pages/Admin/EmailManagement'
-import SiigoMonitoring from './pages/Admin/SiigoMonitoring'
-import SiigoProductManagement from './pages/Admin/SiigoProductManagement'
+// SIIGO imports removed - functionality replaced by Edge Functions
 import CustomerTraceability from './pages/Admin/CustomerTraceability'
 import ImageManagementPage from './pages/Admin/ImageManagementPage'
 import SuggestionsManagementPage from './pages/Admin/SuggestionsManagementPage'
 import AdminDiagnostic from './pages/Admin/AdminDiagnostic'
 import CategoryManagement from './pages/Admin/CategoryManagement'
 import BrandManagement from './pages/Admin/BrandManagement'
+import AdminOrderDetail from './pages/Admin/AdminOrderDetail'
 import CustomerAccount from './pages/Account/CustomerAccount'
 import PromotionalLanding from './pages/PromotionalLanding'
 import OrderTracking from './pages/OrderTracking'
+import OrderDetailPage from './pages/OrderDetailPage'
+import { CustomerLogin, CustomerRegister, ForgotPassword } from './components/auth'
 import { initializePerformanceOptimization } from './utils/performanceOptimization'
 
 // Global flags to prevent multiple initializations
@@ -38,6 +41,9 @@ let isUserStoreInitialized = false
 function App() {
   // Get userStore initialize function
   const { initialize, isInitialized } = useUserStore()
+  
+  // Initialize stock reservation cleanup
+  useStockReservationCleanup()
 
   // Initialize userStore globally - CRITICAL for auth to work
   useEffect(() => {
@@ -73,9 +79,15 @@ function App() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
+          <Route path="/order/:orderNumber" element={<OrderDetailPage />} />
           
           {/* Promotional Landing Pages */}
           <Route path="/promo/:brand/:campaign" element={<PromotionalLanding />} />
+          
+          {/* Authentication Routes */}
+          <Route path="/auth/login" element={<CustomerLogin />} />
+          <Route path="/auth/register" element={<CustomerRegister />} />
+          <Route path="/auth/forgot-password" element={<ForgotPassword />} />
           
           {/* Admin Routes */}
           <Route path="/admin/login" element={<AdminLogin />} />
@@ -83,11 +95,11 @@ function App() {
             <Route index element={<AdminDashboard />} />
             <Route path="products" element={<ProductManagement />} />
             <Route path="products/:id/edit" element={<ProductEdit />} />
-            <Route path="products/siigo" element={<SiigoProductManagement />} />
+            {/* SIIGO product management removed - Edge Functions handle sync */}
             <Route path="products/categories" element={<CategoryManagement />} />
             <Route path="products/brands" element={<BrandManagement />} />
             <Route path="orders" element={<OrderManagement />} />
-            <Route path="orders/:id" element={<div className="min-h-screen flex items-center justify-center"><p>Detalle de Pedido - Próximamente</p></div>} />
+            <Route path="orders/:id" element={<AdminOrderDetail />} />
             <Route path="inventory" element={<InventoryManagement />} />
             <Route path="inventory/alerts" element={<InventoryManagement />} />
             <Route path="inventory/movements" element={<InventoryManagement />} />
@@ -105,9 +117,7 @@ function App() {
             <Route path="images" element={<ImageManagementPage />} />
             <Route path="suggestions" element={<SuggestionsManagementPage />} />
             <Route path="diagnostic" element={<AdminDiagnostic />} />
-            <Route path="siigo" element={<SiigoMonitoring />} />
-            <Route path="siigo/inventory" element={<SiigoMonitoring />} />
-            <Route path="siigo/sales" element={<SiigoMonitoring />} />
+            {/* SIIGO monitoring removed - Edge Functions provide all needed functionality */}
             <Route path="settings" element={<div className="min-h-screen flex items-center justify-center"><p>Configuración del Sistema - Próximamente</p></div>} />
           </Route>
           

@@ -224,7 +224,7 @@ const ProductTable: React.FC<ProductTableProps> = ({
                   
                   {/* Brand */}
                   <td className="px-6 py-4 text-sm text-gray-900">
-                    {product.brand}
+                    {typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}
                   </td>
                   
                   {/* Price */}

@@ -360,7 +360,7 @@ const AdminDashboard: React.FC = () => {
                     <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
                     <div>
                       <p className="font-medium">{alert.name}</p>
-                      <p className="text-sm opacity-75">{alert.brand}</p>
+                      <p className="text-sm opacity-75">{typeof alert.brand === 'string' ? alert.brand : alert.brand?.name || 'Sin marca'}</p>
                     </div>
                   </div>
                   <div className="text-right">
@@ -398,7 +398,7 @@ const AdminDashboard: React.FC = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-900 truncate">{product.name}</p>
-                  <p className="text-sm text-gray-600">{product.brand}</p>
+                  <p className="text-sm text-gray-600">{typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}</p>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="text-sm font-semibold text-green-600">
                       {formatCurrency(product.revenue)}

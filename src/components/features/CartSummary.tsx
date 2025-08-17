@@ -19,13 +19,7 @@ export const CartSummary: React.FC<CartSummaryProps> = ({
   checkoutButtonText = 'Proceder al checkout',
   className = ''
 }) => {
-  const {
-    getTotalItems,
-    getTotalPrice,
-    getSubtotal,
-    getShipping,
-    getTax
-  } = useCartStore()
+  const { getTotalItems, getSubtotal } = useCartStore()
 
   const formatPrice = (cents: number) => {
     return new Intl.NumberFormat('es-CO', {
@@ -37,9 +31,6 @@ export const CartSummary: React.FC<CartSummaryProps> = ({
   }
 
   const subtotal = getSubtotal()
-  const shipping = getShipping()
-  const tax = getTax()
-  const total = getTotalPrice()
 
   const handleCheckout = () => {
     if (onCheckout) {
@@ -54,41 +45,21 @@ export const CartSummary: React.FC<CartSummaryProps> = ({
           Resumen del pedido
         </h2>
 
-        {/* Price breakdown */}
-        <div className="space-y-3 mb-6">
+        {/* Price breakdown: solo subtotal (envío/IVA/total se calculan en checkout) */}
+        <div className="space-y-3 mb-2">
           <div className="flex justify-between text-sm">
             <span className="text-gray-600">
               Subtotal ({getTotalItems()} artículo{getTotalItems() !== 1 ? 's' : ''}):
             </span>
             <span className="font-medium">{formatPrice(subtotal)}</span>
           </div>
-          
-          <div className="flex justify-between text-sm">
-            <span className="text-gray-600">Envío:</span>
-            <span className="font-medium">
-              {shipping > 0 ? formatPrice(shipping) : (
-                <span className="text-green-600 font-semibold">Gratis</span>
-              )}
-            </span>
-          </div>
-          
-          <div className="flex justify-between text-sm">
-            <span className="text-gray-600">IVA (19%):</span>
-            <span className="font-medium">{formatPrice(tax)}</span>
-          </div>
-          
-          <div className="border-t pt-3">
-            <div className="flex justify-between">
-              <span className="text-base font-semibold text-gray-900">Total:</span>
-              <span className="text-xl font-bold text-gray-900">
-                {formatPrice(total)}
-              </span>
-            </div>
-          </div>
         </div>
+        <p className="text-xs text-gray-500 mb-6">
+          El envío y el total final se calculan en el checkout según tu ciudad.
+        </p>
 
         {/* Free shipping notice */}
-        {showShippingInfo && shipping > 0 && subtotal < 20000000 && (
+        {false && showShippingInfo && (
           <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-md">
             <div className="flex items-start gap-2">
               <TruckIcon className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
@@ -171,7 +142,7 @@ export const CartSummary: React.FC<CartSummaryProps> = ({
         )}
 
         {/* Shipping info */}
-        {showShippingInfo && (
+        {false && showShippingInfo && (
           <div className="mt-4 p-3 bg-gray-50 rounded-md">
             <h4 className="text-xs font-medium text-gray-900 mb-2">Información de envío:</h4>
             <ul className="text-xs text-gray-600 space-y-1">

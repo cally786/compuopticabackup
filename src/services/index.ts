@@ -25,6 +25,7 @@ export { inventoryService, InventoryService } from './InventoryService'
 export { businessAnalyticsService, BusinessAnalyticsService } from './BusinessAnalyticsService'
 export { categoryService, CategoryService } from './CategoryService'
 export { brandService, BrandService } from './BrandService'
+export { wishlistService, WishlistService } from './WishlistService'
 
 // Modular Product Services
 export {
@@ -102,3 +103,9 @@ export type {
   CreateMovementData,
   UpdateStockData
 } from './InventoryService'
+
+export type {
+  WishlistProductDetails,
+  AddToWishlistResponse,
+  RemoveFromWishlistResponse
+} from './WishlistService'

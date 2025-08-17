@@ -238,6 +238,11 @@ export class ImageUploadService extends BaseService {
         }
       }
 
+      // 🔗 AUTO-SHARE: If product has variants or is a variant, share images automatically
+      if (insertedImages && insertedImages.length > 0) {
+        await this.autoShareWithVariants(productId, insertedImages)
+      }
+
       return {
         data: imageRecords,
         error: null,
@@ -540,6 +545,117 @@ export class ImageUploadService extends BaseService {
         .remove(filePaths)
     } catch (error) {
       console.warn('Cleanup failed:', error)
+    }
+  }
+
+  /**
+   * Auto-share uploaded images with all related variants (parent/siblings)
+   */
+  private async autoShareWithVariants(sourceProductId: string, uploadedImages: any[]) {
+    try {
+      console.log('🔗 Auto-sharing images with variants for product:', sourceProductId)
+      
+      // Get product info to understand variant relationships
+      const { data: sourceProduct, error: productError } = await this.client
+        .from('products')
+        .select('id, variant_type, variant_parent_id')
+        .eq('id', sourceProductId)
+        .single()
+
+      if (productError || !sourceProduct) {
+        console.log('❌ Could not get source product info for auto-sharing')
+        return
+      }
+
+      // Determine related products to share with
+      let relatedProductIds: string[] = []
+
+      if (sourceProduct.variant_type === 'parent') {
+        // If source is parent, share with all its variants
+        const { data: variants } = await this.client
+          .from('products')
+          .select('id')
+          .eq('variant_parent_id', sourceProductId)
+          .eq('variant_type', 'variant')
+
+        relatedProductIds = variants?.map(v => v.id) || []
+        console.log(`🔗 Sharing with ${relatedProductIds.length} child variants`)
+      } 
+      else if (sourceProduct.variant_type === 'variant' && sourceProduct.variant_parent_id) {
+        // If source is variant, share with parent and sibling variants
+        relatedProductIds.push(sourceProduct.variant_parent_id)
+        
+        const { data: siblings } = await this.client
+          .from('products')
+          .select('id')
+          .eq('variant_parent_id', sourceProduct.variant_parent_id)
+          .eq('variant_type', 'variant')
+          .neq('id', sourceProductId)
+
+        relatedProductIds.push(...(siblings?.map(s => s.id) || []))
+        console.log(`🔗 Sharing with parent and ${siblings?.length || 0} sibling variants`)
+      }
+
+      if (relatedProductIds.length === 0) {
+        console.log('ℹ️ No related products found for auto-sharing')
+        return
+      }
+
+      // Create image records for each related product
+      const sharedImageRecords = []
+      
+      for (const image of uploadedImages) {
+        for (const targetProductId of relatedProductIds) {
+          // Get max display order for target product
+          const { data: maxOrderResult } = await this.client
+            .from('product_images')
+            .select('display_order')
+            .eq('product_id', targetProductId)
+            .order('display_order', { ascending: false })
+            .limit(1)
+            .single()
+
+          const nextDisplayOrder = (maxOrderResult?.display_order || 0) + 1
+
+          sharedImageRecords.push({
+            product_id: targetProductId,
+            url: image.url,
+            alt_text: image.alt_text,
+            title: image.title,
+            image_type: image.image_type,
+            display_order: nextDisplayOrder,
+            width: image.width,
+            height: image.height,
+            file_size_bytes: image.file_size_bytes,
+            mime_type: image.mime_type,
+            format: image.format,
+            storage_path: image.storage_path,
+            is_active: true,
+            is_primary: false, // Shared images are not primary by default
+            is_catalog_image: false, // Shared images are not catalog by default
+            catalog_priority: 0,
+            family_id: image.family_id,
+            image_scope: image.image_scope,
+            color_group: image.color_group,
+            sharing_strategy: 'by_family', // Mark as shared by family
+            applies_to_attributes: image.applies_to_attributes || {}
+          })
+        }
+      }
+
+      if (sharedImageRecords.length > 0) {
+        const { error: insertError } = await this.client
+          .from('product_images')
+          .insert(sharedImageRecords)
+
+        if (insertError) {
+          console.error('❌ Error auto-sharing images:', insertError)
+        } else {
+          console.log(`✅ Successfully auto-shared ${uploadedImages.length} images to ${relatedProductIds.length} related products`)
+        }
+      }
+    } catch (error) {
+      console.error('❌ Exception in auto-sharing:', error)
     }
   }
 }

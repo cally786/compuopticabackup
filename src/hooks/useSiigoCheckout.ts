@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import { useCartStore } from '../stores/cartStore'
 import { useCheckoutStore } from '../stores/checkoutStore'
 import { SiigoDirectServiceUltrathink } from '../services/siigoDirectServiceUltrathink'
+import { SiigoInvoiceService } from '../services/siigoInvoiceService'
 import { toast } from 'react-hot-toast'
 
 interface StockVerificationResult {
@@ -31,8 +32,11 @@ export const useSiigoCheckout = () => {
   const { items } = useCartStore()
   const { shippingInfo, billingInfo, orderNotes } = useCheckoutStore()
   
-  // Get ULTRATHINK singleton instance
+  // Get ULTRATHINK singleton instance for stock management
   const siigoService = SiigoDirectServiceUltrathink.getInstance()
+  
+  // Get SIIGO Invoice service for development invoicing
+  const invoiceService = SiigoInvoiceService.getInstance()
 
   // Verify stock availability for all cart items
   const verifyStock = useCallback(async (): Promise<StockVerificationResult> => {
@@ -47,10 +51,7 @@ export const useSiigoCheckout = () => {
       // Check stock for each item in parallel
       const stockChecks = items.map(async (item) => {
         try {
-          const productCode = item.product.sku
-          if (!productCode) {
-            throw new Error('Producto sin código SKU')
-          }
+          const productCode = item.product.sku || item.product.id || 'UNKNOWN'
 
           // Generate session ID for stock reservation
           const sessionId = `checkout_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
@@ -75,7 +76,7 @@ export const useSiigoCheckout = () => {
         } catch (error: any) {
           console.error(`Stock verification failed for ${item.product.name}:`, error)
           errors.push({
-            productCode: item.product.sku || 'UNKNOWN',
+            productCode: item.product.sku || item.product.id || 'UNKNOWN',
             productName: item.product.name,
             requested: item.quantity,
             available: 0,
@@ -170,18 +171,33 @@ export const useSiigoCheckout = () => {
         order_number: orderNumber
       }
 
-      // Use ULTRATHINK invoice creation with distributed transaction
-      const result = await siigoService.createInvoiceWithTransaction(
-        orderNumber,
-        transactionId || orderNumber
-      )
+      // Calculate total
+      const totalCents = items.reduce((sum, item) => {
+        return sum + ((item.product.sale_price_cents || item.product.price_cents) * item.quantity)
+      }, 0)
+      const total = Math.round(totalCents / 100)
+
+      // Use new SIIGO Invoice Service for development
+      const result = await invoiceService.createInvoice({
+        orderId: orderNumber,
+        transactionId: transactionId,
+        customer: {
+          identification: invoiceData.customer.identification,
+          name: invoiceData.customer.name,
+          email: invoiceData.customer.email,
+          phone: invoiceData.customer.phone
+        },
+        items: invoiceData.items,
+        total: total,
+        notes: invoiceData.notes
+      })
 
       if (result.success) {
         toast.success('✅ Factura creada exitosamente en SIIGO')
         return {
           success: true,
           siigo_invoice_id: result.siigoId,
-          invoice_number: result.invoiceId
+          invoice_number: result.invoiceNumber
         }
       } else {
         throw new Error(result.error || 'Error desconocido al crear factura')

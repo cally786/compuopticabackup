@@ -189,7 +189,7 @@ export class SitemapUltrathinkGenerator {
           priority: 0.8,
           images: this.config.includeImages ? product.images?.map(img => ({
             url: img.url,
-            caption: `${product.name} - ${product.brand}`,
+            caption: `${product.name} - ${typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}`,
             title: product.name
           })) : undefined
         })

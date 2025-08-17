@@ -230,7 +230,7 @@ const ProductTableWithVariants: React.FC<ProductTableWithVariantsProps> = ({
           
           {/* Brand */}
           <td className="px-6 py-4 text-sm text-gray-900">
-            {product.brand}
+            {typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}
           </td>
           
           {/* Price */}

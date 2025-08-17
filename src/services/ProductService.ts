@@ -15,13 +15,13 @@ import type {
 import { ProductCatalogService, productCatalogService } from './ProductCatalogService'
 import { ProductAdminService, productAdminService } from './ProductAdminService'
 import { ProductCacheService, productCacheService } from './ProductCacheService'
-import { SiigoProductSyncService, siigoProductSyncService } from './SiigoProductSyncService'
+// import { SiigoProductSyncService, siigoProductSyncService } from './SiigoProductSyncService' // DISABLED: Edge Functions handle sync
 import { ProductQueryBuilder } from './ProductQueryBuilder'
 
 // Re-export types for backward compatibility
 export type { CatalogFilters } from './ProductCatalogService'
 export type { ProductAdminFilters, ProductUpdateData, ProductCreateData } from './ProductAdminService'
-export type { SiigoSyncResult, SiigoProductData, SyncConfiguration } from './SiigoProductSyncService'
+// export type { SiigoSyncResult, SiigoProductData, SyncConfiguration } from './SiigoProductSyncService' // DISABLED
 export type { CacheConfiguration, CacheStats } from './ProductCacheService'
 
 type Product = Tables<'products'>
@@ -40,7 +40,7 @@ export class ProductService extends BaseService {
   public readonly catalog: ProductCatalogService
   public readonly admin: ProductAdminService
   public readonly cache: ProductCacheService
-  public readonly siigo: SiigoProductSyncService
+  // public readonly siigo: SiigoProductSyncService // DISABLED: Edge Functions handle sync
   public readonly queryBuilder: ProductQueryBuilder
 
   constructor() {
@@ -50,7 +50,7 @@ export class ProductService extends BaseService {
     this.catalog = productCatalogService
     this.admin = productAdminService
     this.cache = productCacheService
-    this.siigo = siigoProductSyncService
+    // this.siigo = siigoProductSyncService // DISABLED: Edge Functions handle sync
     this.queryBuilder = new ProductQueryBuilder(this.client)
   }
 

@@ -25,13 +25,14 @@ export interface OrderItem {
   totalPrice: number
 }
 
-export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded'
+export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded'
 export type PaymentMethod = 'wompi' | 'transfer' | 'cash'
 
 export interface AdminOrder {
   id: string
   orderNumber: string
+  user_id?: string | null
   customer: OrderCustomer
   items: OrderItem[]
   status: OrderStatus
@@ -71,7 +72,6 @@ export interface OrderStats {
   shipped: number
   delivered: number
   cancelled: number
-  refunded: number
 }
 
 // Event handlers type definitions

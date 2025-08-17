@@ -8,13 +8,13 @@ import {
 } from '@heroicons/react/24/outline'
 import type { CustomerOrder } from './types'
 
-// Currency formatting utility
+// Currency formatting utility (expects amount in cents)
 export const formatCurrency = (cents: number): string => {
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',
     minimumFractionDigits: 0,
-  }).format(cents / 100)
+  }).format(cents)
 }
 
 // Date formatting utility
@@ -87,20 +87,20 @@ export const CSS_CLASSES = {
   }
 }
 
-// Mock data generators (for development/testing)
+// Profile generator from user data (uses real data from user store)
 export const generateMockProfile = (user: any) => ({
   id: user.id,
-  firstName: 'María',
-  lastName: 'González Pérez',
+  firstName: user.profile?.first_name || user.user_metadata?.first_name || 'Usuario',
+  lastName: user.profile?.last_name || user.user_metadata?.last_name || '',
   email: user.email,
-  phone: '+57 300 123 4567',
-  dateOfBirth: '1990-05-15',
-  gender: 'female' as const,
-  preferences: {
+  phone: user.profile?.phone || user.user_metadata?.phone || '+57 300 123 4567',
+  dateOfBirth: user.profile?.birth_date || user.user_metadata?.birth_date || '1990-05-15',
+  gender: (user.profile?.gender || user.user_metadata?.gender || 'male') as const,
+  preferences: user.profile?.preferences || {
     newsletter: true,
     promotions: true,
     notifications: true
   },
-  joinedAt: '2024-11-15T10:00:00Z',
+  joinedAt: user.profile?.created_at || user.created_at || '2024-11-15T10:00:00Z',
   lastActiveAt: new Date().toISOString()
 })

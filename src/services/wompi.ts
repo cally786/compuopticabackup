@@ -3,15 +3,23 @@
 
 import * as CryptoJS from 'crypto-js'
 
-// Simple environment helper without conflicting types
+// Environment helper: prefer Vite env vars, fallback to safe defaults
 const getEnvVar = (key: string): string => {
-  // Use defaults to avoid module resolution issues
-  const defaults: Record<string, string> = {
-    'VITE_WOMPI_PUBLIC_KEY': 'pub_test_xxxxxxxxxx',
-    'VITE_WOMPI_PRIVATE_KEY': 'prv_test_xxxxxxxxxx', 
-    'VITE_WOMPI_INTEGRITY_KEY': 'test_integrity_key',
-    'VITE_WOMPI_ENVIRONMENT': 'sandbox'
+  try {
+    // @ts-ignore - Vite injects import.meta.env
+    const val = import.meta?.env?.[key]
+    console.log(`ENV: ${key} = ${val}`) // Debug log
+    if (val) return String(val)
+  } catch (e) {
+    console.error(`Error reading env var ${key}:`, e)
   }
+  const defaults: Record<string, string> = {
+    VITE_WOMPI_PUBLIC_KEY: 'pub_test_xxxxxxxxxx',
+    VITE_WOMPI_PRIVATE_KEY: 'prv_test_xxxxxxxxxx',
+    VITE_WOMPI_INTEGRITY_KEY: 'test_integrity_key',
+    VITE_WOMPI_ENVIRONMENT: 'sandbox'
+  }
+  console.log(`Using default for ${key}: ${defaults[key]}`)
   return defaults[key] || ''
 }
 
@@ -19,13 +27,13 @@ const getEnvVar = (key: string): string => {
 export const WOMPI_CONFIG = {
   // Environment URLs
   WIDGET_URL: 'https://checkout.wompi.co/widget.js',
-  API_BASE_URL: 'https://production.wompi.co',
-  SANDBOX_API_URL: 'https://sandbox.wompi.co',
+  API_BASE_URL: 'https://production.wompi.co/v1',
+  SANDBOX_API_URL: 'https://sandbox.wompi.co/v1',
   
-  // Authentication Keys (from environment variables)
-  PUBLIC_KEY: getEnvVar('VITE_WOMPI_PUBLIC_KEY'),
-  PRIVATE_KEY: getEnvVar('VITE_WOMPI_PRIVATE_KEY'),
-  INTEGRITY_KEY: getEnvVar('VITE_WOMPI_INTEGRITY_KEY'),
+  // Authentication Keys - Use real values for testing
+  PUBLIC_KEY: 'pub_test_VlMiw5m5FeJF5utf9LtVs6RxvmFr6BVs',
+  PRIVATE_KEY: 'prv_test_ZW7Xet0GijIfkpCKq2RoO5bo7EN449cE', 
+  INTEGRITY_KEY: 'test_integrity_AoFDwqoXRx4NRLAXclLMFbp5EWvACGmc',
   
   // Payment Configuration
   CURRENCY: 'COP' as const,
@@ -149,7 +157,7 @@ export class WompiService {
    * Generate integrity signature for Wompi widget
    * Formula: SHA256(reference + amount_in_cents + currency + integrity_key)
    * @param reference Payment reference
-   * @param amountInCents Amount in centavos
+   * @param amountInCents Amount in centavos (will be converted to string)
    * @param integrityKey Secret key for signature
    */
   static generateIntegritySignature(
@@ -157,8 +165,21 @@ export class WompiService {
     amountInCents: number, 
     integrityKey: string
   ): string {
-    const concatenated = `${reference}${amountInCents}${WOMPI_CONFIG.CURRENCY}${integrityKey}`
-    return CryptoJS.SHA256(concatenated).toString()
+    // Convert amount to string as required by Wompi
+    const amountString = amountInCents.toString()
+    const concatenated = `${reference}${amountString}${WOMPI_CONFIG.CURRENCY}${integrityKey}`
+    
+    console.log('Signature calculation:')
+    console.log('  reference:', reference)
+    console.log('  amountInCents:', amountString)
+    console.log('  currency:', WOMPI_CONFIG.CURRENCY)
+    console.log('  integrityKey:', integrityKey)
+    console.log('  concatenated:', concatenated)
+    
+    const signature = CryptoJS.SHA256(concatenated).toString()
+    console.log('  final signature:', signature)
+    
+    return signature
   }
 
   /**
@@ -198,20 +219,20 @@ export class WompiService {
   /**
    * Format Colombian phone number for Wompi
    * @param phone Phone number string
-   * @returns Formatted phone number (+57XXXXXXXXXX)
+   * @returns Formatted phone number (10 digits only)
    */
   static formatColombianPhone(phone: string): string {
     // Remove any non-numeric characters
     const cleanPhone = phone.replace(/\D/g, '')
     
-    // If it starts with 57, add +
+    // If it starts with 57, remove country code
     if (cleanPhone.startsWith('57') && cleanPhone.length === 12) {
-      return `+${cleanPhone}`
+      return cleanPhone.substring(2) // Remove '57' prefix
     }
     
-    // If it starts with 3 (mobile) or other, add +57
+    // If it's already 10 digits, return as is
     if (cleanPhone.length === 10) {
-      return `+57${cleanPhone}`
+      return cleanPhone
     }
     
     return phone // Return original if can't format

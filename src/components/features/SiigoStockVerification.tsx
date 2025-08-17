@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
@@ -54,6 +54,15 @@ export const SiigoStockVerification: React.FC<SiigoStockVerificationProps> = ({
 
   const stockStatus = getStockStatus()
   const isFresh = isStockVerificationFresh()
+
+  // Auto-verify on mount if not verified or stale
+  useEffect(() => {
+    if (!stockVerified || !isFresh) {
+      // fire and forget; UI will reflect in-progress state
+      handleVerifyStock()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div className={`space-y-4 ${className}`}>

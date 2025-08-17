@@ -5,7 +5,7 @@ import React from 'react'
 import { UserIcon, ShoppingBagIcon, ArrowUpIcon, ArrowDownIcon } from '@heroicons/react/24/outline'
 import type { AdminOrder, SortConfig, SortHandler, OrderStatusUpdateHandler } from '../types/OrderTypes'
 import { formatCurrency, formatDate } from '../utils/OrderUtils'
-import { OrderStatusBadge, PaymentStatusBadge } from './OrderStatusBadge'
+import { OrderStatusBadge } from './OrderStatusBadge'
 import { OrderActions } from './OrderActions'
 
 interface OrderTableProps {
@@ -126,10 +126,6 @@ export const OrderTable: React.FC<OrderTableProps> = ({
                 Estado
               </th>
 
-              {/* Payment */}
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Pago
-              </th>
 
               {/* Date */}
               <th 
@@ -180,7 +176,18 @@ export const OrderTable: React.FC<OrderTableProps> = ({
                       </div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-gray-900 truncate">{order.customer.name}</p>
+                      <div className="flex items-center space-x-2">
+                        <p className="text-sm font-medium text-gray-900 truncate">{order.customer.name}</p>
+                        {order.user_id ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                            Registrado
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">
+                            Anónimo
+                          </span>
+                        )}
+                      </div>
                       <p className="text-sm text-gray-500 truncate">{order.customer.email}</p>
                     </div>
                   </div>
@@ -209,10 +216,6 @@ export const OrderTable: React.FC<OrderTableProps> = ({
                   <OrderStatusBadge status={order.status} size="sm" />
                 </td>
                 
-                {/* Payment */}
-                <td className="px-6 py-4">
-                  <PaymentStatusBadge status={order.paymentStatus} size="sm" />
-                </td>
                 
                 {/* Date */}
                 <td className="px-6 py-4 text-sm text-gray-500">
@@ -294,7 +297,6 @@ export const OrderCardView: React.FC<OrderCardViewProps> = ({
           
           <div className="flex flex-wrap gap-2 mb-3">
             <OrderStatusBadge status={order.status} size="sm" />
-            <PaymentStatusBadge status={order.paymentStatus} size="sm" />
           </div>
           
           <div className="flex justify-between items-center">

@@ -18,6 +18,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase environment variables')
 }
 
+console.log('🔥 SUPABASE CLIENT: Creating client with:')
+console.log('🔥 SUPABASE CLIENT: URL:', supabaseUrl)
+console.log('🔥 SUPABASE CLIENT: Anon Key length:', supabaseAnonKey?.length)
+console.log('🔥 SUPABASE CLIENT: Anon Key preview:', supabaseAnonKey?.substring(0, 20) + '...')
+
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
     autoRefreshToken: true,
@@ -28,8 +33,19 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     headers: {
       'x-client-info': 'compuoptica-web@1.0.0'
     }
+  },
+  db: {
+    schema: 'public'
+  },
+  realtime: {
+    params: {
+      eventsPerSecond: 10
+    }
   }
 })
+
+console.log('🔥 SUPABASE CLIENT: Client created successfully')
+console.log('🔥 SUPABASE CLIENT: Client instance:', supabase)
 
 // Service Response Types
 export interface ServiceResponse<T> {
@@ -99,10 +115,14 @@ export abstract class BaseService {
     cacheTTL: number = 5 * 60 * 1000 // 5 minutes default
   ): Promise<ServiceResponse<T>> {
     try {
+      console.log('🔥 BASE SERVICE: executeQuery called')
+      console.log('🔥 BASE SERVICE: Cache key:', cacheKey)
+      
       // Check cache first
       if (cacheKey && this.cache.has(cacheKey)) {
         const cached = this.cache.get(cacheKey)!
         if (Date.now() - cached.timestamp < cached.ttl) {
+          console.log('🔥 BASE SERVICE: Returning cached result')
           return {
             data: cached.data,
             error: null,
@@ -112,7 +132,9 @@ export abstract class BaseService {
         this.cache.delete(cacheKey)
       }
 
+      console.log('🔥 BASE SERVICE: About to execute queryFn')
       const result = await queryFn()
+      console.log('🔥 BASE SERVICE: queryFn executed, result:', JSON.stringify(result, null, 2))
 
       if (result.error) {
         return {
@@ -142,6 +164,9 @@ export abstract class BaseService {
         success: true
       }
     } catch (error) {
+      console.log('🔥 BASE SERVICE: Error caught in executeQuery')
+      console.log('🔥 BASE SERVICE: Error type:', typeof error)
+      console.log('🔥 BASE SERVICE: Error:', JSON.stringify(error, null, 2))
       console.error('Service query error:', error)
       return {
         data: null,

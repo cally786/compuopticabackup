@@ -2,12 +2,11 @@ import React from 'react'
 import { 
   CheckIcon,
   TruckIcon,
-  CreditCardIcon,
   DocumentCheckIcon,
   ShoppingBagIcon
 } from '@heroicons/react/24/outline'
 
-export type CheckoutStep = 'shipping' | 'billing' | 'payment' | 'review'
+export type CheckoutStep = 'shipping' | 'billing' | 'review'
 
 interface CheckoutStepsProps {
   currentStep: CheckoutStep
@@ -40,18 +39,11 @@ const steps: StepConfig[] = [
     description: 'Datos de facturación'
   },
   {
-    id: 'payment',
-    label: 'Método de pago',
-    shortLabel: 'Pago',
-    icon: CreditCardIcon,
-    description: 'Forma de pago'
-  },
-  {
     id: 'review',
-    label: 'Revisar pedido',
-    shortLabel: 'Revisar',
+    label: 'Revisar y pagar',
+    shortLabel: 'Pagar',
     icon: ShoppingBagIcon,
-    description: 'Confirmar compra'
+    description: 'Confirmar y proceder al pago'
   }
 ]
 

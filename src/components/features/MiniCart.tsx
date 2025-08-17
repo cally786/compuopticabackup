@@ -12,7 +12,7 @@ export const MiniCart: React.FC<MiniCartProps> = ({ className = '' }) => {
   const [isAnimating, setIsAnimating] = useState(false)
   const [prevItemCount, setPrevItemCount] = useState(0)
 
-  const { getTotalItems, getTotalPrice, items } = useCartStore()
+  const { getTotalItems, items } = useCartStore()
 
   const totalItems = getTotalItems()
 
@@ -86,39 +86,42 @@ export const MiniCart: React.FC<MiniCartProps> = ({ className = '' }) => {
               <h3 className="font-medium text-gray-900">Carrito de compras</h3>
               <span className="text-sm text-gray-500">{totalItems} artículos</span>
             </div>
-
-            {/* Quick preview of items */}
-            <div className="space-y-2 mb-4 max-h-48 overflow-y-auto">
-              {items.slice(0, 3).map((item) => (
-                <div key={`${item.product.id}-${item.addedAt}`} className="flex items-center gap-3">
-                  <img
-                    src={item.product.product_images?.[0]?.thumbnail_url || '/placeholder-product.jpg'}
-                    alt={item.product.name}
-                    className="w-10 h-10 object-cover rounded"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">
-                      {item.product.name}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {item.quantity} × {formatPrice(item.product.sale_price_cents || item.product.price_cents)}
-                    </p>
+            {/* Quick preview: solo el último producto agregado + subtotal */}
+            {(() => {
+              const latest = [...items].sort((a,b) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime())[0]
+              if (!latest) return null
+              const unit = latest.product.sale_price_cents || latest.product.price_cents || 0
+              const itemSubtotal = unit * latest.quantity
+              const stockText = (latest.product.track_inventory && latest.product.stock_quantity != null)
+                ? `Stock: ${latest.product.stock_quantity}`
+                : null
+              return (
+                <>
+                  <div className="space-y-2 mb-4">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={latest.product.product_images?.[0]?.thumbnail_url || latest.product.product_images?.[0]?.image_url || '/placeholder-product.jpg'}
+                        alt={latest.product.name}
+                        className="w-10 h-10 object-cover rounded"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {latest.product.name}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {latest.quantity} × {formatPrice(unit)}{stockText ? ` • ${stockText}` : ''}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
-              
-              {items.length > 3 && (
-                <p className="text-xs text-gray-500 text-center pt-2">
-                  +{items.length - 3} artículos más
-                </p>
-              )}
-            </div>
-
-            {/* Total */}
-            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-              <span className="font-medium text-gray-900">Total:</span>
-              <span className="font-bold text-gray-900">{formatPrice(getTotalPrice())}</span>
-            </div>
+                  {/* Subtotal del producto */}
+                  <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                    <span className="font-medium text-gray-900">Subtotal</span>
+                    <span className="font-bold text-gray-900">{formatPrice(itemSubtotal)}</span>
+                  </div>
+                </>
+              )
+            })()}
 
             {/* Action buttons */}
             <div className="mt-4 space-y-2">

@@ -22,3 +22,7 @@ export { CartItem } from './CartItem'
 export { CartSummary } from './CartSummary'
 export { MiniCart, MiniCartExtended } from './MiniCart'
 export { FreeShippingProgress } from './FreeShippingProgress'
+
+// Wishlist components
+export { default as WishlistButton } from './WishlistButton'
+export { default as WishlistProductCard } from './WishlistProductCard'

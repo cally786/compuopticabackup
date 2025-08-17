@@ -220,7 +220,7 @@ export const ProductCard = React.memo<ProductCardProps>(({
         {/* Product info */}
         <div className="p-4">
           {/* Brand */}
-          <p className="text-sm text-gray-500 mb-1">{product.brand.name}</p>
+          <p className="text-sm text-gray-500 mb-1">{typeof product.brand === 'string' ? product.brand : product.brand?.name || 'Sin marca'}</p>
 
           {/* Product name */}
           <h3 className="text-sm font-medium text-gray-900 mb-2 line-clamp-2 group-hover:text-blue-600 transition-colors">

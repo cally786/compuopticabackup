@@ -384,42 +384,67 @@ const ProductEdit: React.FC = () => {
 
   // State for shared image URLs
   const [sharedImageUrls, setSharedImageUrls] = useState<string[]>([])
+  const [sharedImageSources, setSharedImageSources] = useState<Record<string, string>>({})
 
-  // DISABLED FOR NOW - This was causing infinite loops and performance issues
-  // TODO: Implement shared image detection in a more efficient way
-  /* 
-  // Load shared image URLs when product ID changes
+  // Load shared image URLs when product images are available (efficient implementation)
   useEffect(() => {
     const loadSharedUrls = async () => {
-      if (!product?.id || !product.product_images) return
+      if (!product?.product_images || product.product_images.length === 0) {
+        setSharedImageUrls([])
+        return
+      }
       
       try {
         const currentUrls = product.product_images.map(img => img.url)
-        if (currentUrls.length === 0) return
+        console.log('🔍 Checking for shared images among URLs:', currentUrls)
 
-        const sharedUrls: string[] = []
-        
-        for (const url of currentUrls) {
-          const result = await supabase
-            .from('product_images')
-            .select('product_id')
-            .eq('url', url)
-            .neq('product_id', product.id)
-            
-          if (!result.error && result.data && result.data.length > 0) {
-            sharedUrls.push(url)
-          }
+        // Single query to check all URLs at once (more efficient) and get product names
+        const { data: sharedResults, error } = await supabase
+          .from('product_images')
+          .select(`
+            url, 
+            product_id,
+            products!inner(
+              id,
+              name,
+              commercial_name
+            )
+          `)
+          .in('url', currentUrls)
+          .neq('product_id', product.id)
+          
+        if (error) {
+          console.error('Error checking shared images:', error)
+          setSharedImageUrls([])
+          setSharedImageSources({})
+          return
         }
 
+        // Extract URLs that are shared and create sources map
+        const sharedUrls = [...new Set(sharedResults?.map(result => result.url) || [])]
+        const sourcesMap: Record<string, string> = {}
+        
+        sharedResults?.forEach((result: any) => {
+          if (result.url && result.products) {
+            sourcesMap[result.url] = result.products.commercial_name || result.products.name
+          }
+        })
+        
+        console.log('🔍 Found shared image URLs:', sharedUrls)
+        console.log('🔍 Shared image sources:', sourcesMap)
         setSharedImageUrls(sharedUrls)
+        setSharedImageSources(sourcesMap)
       } catch (error) {
         console.error('Error getting shared image URLs:', error)
+        setSharedImageUrls([])
+        setSharedImageSources({})
       }
     }
     
-    loadSharedUrls()
-  }, [product?.id])
-  */
+    // Only run when product.product_images changes, with debounce
+    const timeoutId = setTimeout(loadSharedUrls, 100)
+    return () => clearTimeout(timeoutId)
+  }, [product?.product_images?.length, product?.id]) // Depend on length and ID only
 
   // Handle variant disassociation
   const handleDisassociateVariant = async (variantId: string) => {
@@ -1430,6 +1455,7 @@ const ProductEdit: React.FC = () => {
                     onImageDeleted={handleImageDeleted}
                     onImageDisassociated={handleImageDisassociated}
                     sharedImageUrls={sharedImageUrls}
+                    sharedImageSources={sharedImageSources}
                     className="mb-2"
                   />
                   <p className="text-xs text-gray-500 mt-2">

@@ -4,6 +4,8 @@ import { toast } from 'react-hot-toast'
 import { useProductCache } from '../hooks/useProductCache'
 import { useProductImageGallery } from '../hooks/useProductImageGallery'
 import { productVariantService } from '../services/ProductVariantService'
+import { wishlistService } from '../services/WishlistService'
+import { useUserStore } from '../stores/userStore'
 import LazyImage from '../components/ui/LazyImage'
 import type { ProductWithRelations } from '../services/supabase'
 import {
@@ -23,6 +25,7 @@ import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid'
 const ProductDetailPage: React.FC = () => {
   const { slug } = useParams()
   const navigate = useNavigate()
+  const { isAuthenticated } = useUserStore()
   
   // ✅ ULTRATHINK: Optimized product loading with cache using slug
   const { product, loading, error } = useProductCache(slug, 'slug')
@@ -32,6 +35,7 @@ const ProductDetailPage: React.FC = () => {
   const [selectedLens, setSelectedLens] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [isFavorite, setIsFavorite] = useState(false)
+  const [wishlistLoading, setWishlistLoading] = useState(false)
 
   // Variants state
   const [variants, setVariants] = useState<ProductWithRelations[]>([])
@@ -73,18 +77,82 @@ const ProductDetailPage: React.FC = () => {
     }
   }, [product])
 
+  // Check wishlist status when product loads
+  const checkWishlistStatus = useCallback(async () => {
+    if (!product || !isAuthenticated()) {
+      setIsFavorite(false)
+      return
+    }
+    
+    try {
+      const result = await wishlistService.isProductInWishlist(product.id)
+      if (result.success && result.data !== null) {
+        setIsFavorite(result.data)
+        console.log('📋 Wishlist status checked:', product.name, '- In wishlist:', result.data)
+      }
+    } catch (error) {
+      console.error('Error checking wishlist status:', error)
+    }
+  }, [product, isAuthenticated])
+
+  // Handle wishlist toggle
+  const handleWishlistToggle = useCallback(async () => {
+    console.log('🚨🚨🚨 REAL WISHLIST TOGGLE FUNCTION CALLED!')
+    
+    if (!product) {
+      console.log('❌ No product available')
+      return
+    }
+    
+    console.log('🔥 PRODUCT PAGE: Wishlist button clicked for product:', product.id, product.name)
+    
+    if (!isAuthenticated()) {
+      console.log('❌ User not authenticated')
+      toast.error('Debes iniciar sesión para agregar productos a favoritos')
+      navigate('/auth/login')
+      return
+    }
+
+    console.log('✅ User authenticated, toggling wishlist...')
+    setWishlistLoading(true)
+    try {
+      const result = await wishlistService.toggleWishlist(product.id)
+      console.log('🔄 PRODUCT PAGE: Wishlist service result:', result)
+      
+      if (result.success && result.data) {
+        setIsFavorite(result.data.isInWishlist)
+        if (result.data.isInWishlist) {
+          console.log('✅ Added to wishlist')
+          toast.success(`${product.name} agregado a favoritos`)
+        } else {
+          console.log('✅ Removed from wishlist')
+          toast.success(`${product.name} removido de favoritos`)
+        }
+      } else {
+        console.log('❌ Error result:', result.error)
+        toast.error(result.error?.message || 'Error al actualizar favoritos')
+      }
+    } catch (error) {
+      console.error('💥 PRODUCT PAGE: Error toggling wishlist:', error)
+      toast.error('Error al actualizar favoritos')
+    } finally {
+      setWishlistLoading(false)
+      console.log('🏁 PRODUCT PAGE: Wishlist operation finished')
+    }
+  }, [product, isAuthenticated, navigate])
+
   // ✅ ULTRATHINK: Initialize UI state when product loads
   useEffect(() => {
     if (product) {
       // Set default selections (if available in specifications or database)
       setSelectedFrameColor('')
       setSelectedLens('')
-      setIsFavorite(false) // TODO: Load from user favorites
       
-      // Load variants if this is a parent product
+      // Check wishlist status and load variants
+      checkWishlistStatus()
       loadVariants()
     }
-  }, [product, loadVariants])
+  }, [product, loadVariants, checkWishlistStatus])
 
   // ✨ NEW: Auto-sync variant selection based on image gallery
   useEffect(() => {
@@ -218,6 +286,9 @@ const ProductDetailPage: React.FC = () => {
 
   // Get the current product to display (variant or parent)
   const displayProduct = selectedVariant || product
+
+  // Debug log to verify component renders
+  console.log('🔍 ProductDetailPage rendered for product:', product?.name, '- Button should be visible')
 
   // Show toast for errors
   useEffect(() => {
@@ -387,10 +458,20 @@ const ProductDetailPage: React.FC = () => {
                 <span className="text-sm text-gray-500">{product.brand?.name || 'Sin marca'}</span>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setIsFavorite(!isFavorite)}
-                    className="p-2 rounded-full hover:bg-gray-100 transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      e.preventDefault()
+                      console.log('🚨 BUTTON CLICK DETECTED - Raw click event fired!')
+                      handleWishlistToggle()
+                    }}
+                    disabled={wishlistLoading}
+                    className="p-2 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors relative z-10"
+                    title={isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos'}
+                    style={{ pointerEvents: 'auto' }}
                   >
-                    {isFavorite ? (
+                    {wishlistLoading ? (
+                      <div className="w-6 h-6 border-2 border-gray-300 border-t-red-500 rounded-full animate-spin"></div>
+                    ) : isFavorite ? (
                       <HeartSolidIcon className="h-6 w-6 text-red-500" />
                     ) : (
                       <HeartIcon className="h-6 w-6 text-gray-400" />
@@ -616,24 +697,7 @@ const ProductDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* TODO ULTRATHINK: Aquí deberían ir las características técnicas detalladas */}
-        <div className="mt-12 bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-xl font-semibold text-gray-900 mb-6">
-            📋 Características Técnicas
-          </h3>
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
-            <div className="text-blue-600 mb-2">
-              <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-            </div>
-            <p className="text-blue-800 font-medium mb-1">Aquí deberían ir las características técnicas</p>
-            <p className="text-blue-600 text-sm">
-              Sistema de características avanzadas desde tabla <code>product_features</code><br/>
-              Dimensiones, materiales, protección UV, etc.
-            </p>
-          </div>
-        </div>
+        
 
         {/* Variant Selection - Only show for parent products with variants */}
         {product.variant_type === 'parent' && variants.length > 0 && (
@@ -727,43 +791,7 @@ const ProductDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* TODO ULTRATHINK: Aquí debería ir el sistema de reviews y ratings */}
-        <div className="mt-8 bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-xl font-semibold text-gray-900 mb-6">
-            ⭐ Reseñas y Calificaciones
-          </h3>
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
-            <div className="text-yellow-600 mb-2">
-              <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
-              </svg>
-            </div>
-            <p className="text-yellow-800 font-medium mb-1">Aquí debería ir el sistema de reviews</p>
-            <p className="text-yellow-600 text-sm">
-              Reviews de usuarios, calificaciones, imágenes de reviews<br/>
-              Desde tabla <code>product_reviews</code> con sistema de moderación
-            </p>
-          </div>
-        </div>
-
-        {/* TODO ULTRATHINK: Aquí deberían ir los productos relacionados/recomendados */}
-        <div className="mt-8 bg-white rounded-lg shadow-sm p-6">
-          <h3 className="text-xl font-semibold text-gray-900 mb-6">
-            💡 Productos Relacionados
-          </h3>
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
-            <div className="text-green-600 mb-2">
-              <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
-            </div>
-            <p className="text-green-800 font-medium mb-1">Aquí deberían ir productos relacionados</p>
-            <p className="text-green-600 text-sm">
-              Algoritmo de recomendación basado en:<br/>
-              Categoría, marca, precio similar, compras frecuentes
-            </p>
-          </div>
-        </div>
+        
 
       </div>
     </div>

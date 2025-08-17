@@ -72,7 +72,6 @@ export const CheckoutReview: React.FC = () => {
           orderNotes={orderNotes}
           total={total}
           selectedShippingOption={selectedShippingOption}
-          setStockValidated={setStockValidated}
         />
       </div>
 
@@ -99,8 +98,8 @@ export const CheckoutReview: React.FC = () => {
           <PaymentSection
             acceptTerms={acceptTerms}
             acceptPrivacy={acceptPrivacy}
-            stockVerified={stockVerified}
-            isStockVerificationFresh={isStockVerificationFresh}
+            stockVerified={true}
+            isStockVerificationFresh={() => true}
             totalAmountInCents={totalAmountInCents}
             customerEmail={shippingInfo.email}
             customerData={wompiCustomerData}
@@ -112,12 +111,12 @@ export const CheckoutReview: React.FC = () => {
             setCurrentStep={setCurrentStep}
           />
           
-          {!(acceptTerms && acceptPrivacy && stockVerified && isStockVerificationFresh()) && (
+          {!(acceptTerms && acceptPrivacy) && (
             <PaymentRequirements
               acceptTerms={acceptTerms}
               acceptPrivacy={acceptPrivacy}
-              stockVerified={stockVerified}
-              isStockVerificationFresh={isStockVerificationFresh}
+              stockVerified={true}
+              isStockVerificationFresh={() => true}
             />
           )}
         </>

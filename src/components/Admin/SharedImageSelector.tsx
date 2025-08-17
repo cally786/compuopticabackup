@@ -5,7 +5,8 @@ import {
   PlusIcon, 
   XMarkIcon,
   LinkIcon,
-  EyeIcon
+  EyeIcon,
+  ArrowDownOnSquareIcon
 } from '@heroicons/react/24/outline'
 import { productVariantService } from '../../services/ProductVariantService'
 
@@ -41,6 +42,7 @@ export const SharedImageSelector: React.FC<SharedImageSelectorProps> = ({
   const [addingImageId, setAddingImageId] = useState<string | null>(null)
   const [removingImageId, setRemovingImageId] = useState<string | null>(null)
   const [previewImage, setPreviewImage] = useState<SharedImage | null>(null)
+  const [copyingAllFromProductId, setCopyingAllFromProductId] = useState<string | null>(null)
 
   // Load shared images when expanded
   useEffect(() => {
@@ -129,6 +131,38 @@ export const SharedImageSelector: React.FC<SharedImageSelectorProps> = ({
     }
   }
 
+  const handleCopyAllImages = async (sourceProductId: string) => {
+    if (!confirm('¿Quieres usar TODAS las imágenes de esta variante? Se copiarán automáticamente.')) {
+      return
+    }
+
+    setCopyingAllFromProductId(sourceProductId)
+    try {
+      const result = await productVariantService.copyAllImagesFromProduct(sourceProductId, productId)
+      
+      if (result.error) {
+        toast.error(`Error al copiar imágenes: ${result.error}`)
+        return
+      }
+      
+      if (result.data && result.data.copiedCount > 0) {
+        toast.success(`✅ ${result.data.copiedCount} imágenes copiadas automáticamente`)
+        
+        // Notify parent component about all new images
+        result.data.images.forEach((image: any) => {
+          onImageAdded?.(image.id)
+        })
+      } else {
+        toast.info('No se encontraron imágenes para copiar')
+      }
+    } catch (error) {
+      console.error('Error copying all images:', error)
+      toast.error('Error al copiar las imágenes')
+    } finally {
+      setCopyingAllFromProductId(null)
+    }
+  }
+
   // Helper function to check if image is already associated
   const isImageAssociated = (imageUrl: string): boolean => {
     return currentImages.some(currentImg => currentImg.url === imageUrl)
@@ -197,18 +231,42 @@ export const SharedImageSelector: React.FC<SharedImageSelectorProps> = ({
               {Object.entries(groupedImages).map(([productId, group]) => (
                 <div key={productId} className="space-y-3">
                   {/* Product Header */}
-                  <div className="flex items-center">
-                    <div className={`px-2 py-1 rounded-full text-xs font-medium mr-2 ${
-                      group.is_parent ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
-                    }`}>
-                      {group.is_parent ? '👑 Padre' : '🔸 Variante'}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center">
+                      <div className={`px-2 py-1 rounded-full text-xs font-medium mr-2 ${
+                        group.is_parent ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                      }`}>
+                        {group.is_parent ? '👑 Padre' : '🔸 Variante'}
+                      </div>
+                      <h4 className="font-medium text-gray-900 text-sm">
+                        {group.product_name}
+                      </h4>
+                      <span className="ml-2 text-xs text-gray-500">
+                        ({group.images.length} imagen{group.images.length === 1 ? '' : 'es'})
+                      </span>
                     </div>
-                    <h4 className="font-medium text-gray-900 text-sm">
-                      {group.product_name}
-                    </h4>
-                    <span className="ml-2 text-xs text-gray-500">
-                      ({group.images.length} imagen{group.images.length === 1 ? '' : 'es'})
-                    </span>
+                    
+                    {/* "Use All Images" Button */}
+                    {group.images.length > 0 && (
+                      <button
+                        onClick={() => handleCopyAllImages(productId)}
+                        disabled={copyingAllFromProductId === productId}
+                        className="inline-flex items-center px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 hover:border-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        title="Usar todas las imágenes de esta variante"
+                      >
+                        {copyingAllFromProductId === productId ? (
+                          <>
+                            <div className="w-3 h-3 border border-blue-600 border-t-transparent rounded-full animate-spin mr-1" />
+                            Copiando...
+                          </>
+                        ) : (
+                          <>
+                            <ArrowDownOnSquareIcon className="h-3 w-3 mr-1" />
+                            Usar todas las imgs
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   {/* Images Grid - With visual feedback for associated images */}

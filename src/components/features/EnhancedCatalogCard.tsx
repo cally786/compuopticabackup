@@ -7,6 +7,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon
 } from '@heroicons/react/24/outline'
+import { toast } from 'react-hot-toast'
 import { useProductImageGallery } from '../../hooks/useProductImageGallery'
 import { productVariantService } from '../../services/ProductVariantService'
 import LazyImage from '../ui/LazyImage'
@@ -41,6 +42,45 @@ interface EnhancedCatalogCardProps {
   onAddToCart: (product: CatalogProduct, variant?: ProductWithRelations) => void
   formatPrice: (priceCents: number) => string
   cartLoading: boolean
+}
+
+// Helper function to get color hex from color name
+const getColorHex = (colorName: string): string => {
+  const colorMap: Record<string, string> = {
+    'negro': '#000000',
+    'black': '#000000',
+    'blanco': '#FFFFFF',
+    'white': '#FFFFFF',
+    'rojo': '#DC2626',
+    'red': '#DC2626',
+    'azul': '#2563EB',
+    'blue': '#2563EB',
+    'verde': '#16A34A',
+    'green': '#16A34A',
+    'amarillo': '#EAB308',
+    'yellow': '#EAB308',
+    'naranja': '#EA580C',
+    'orange': '#EA580C',
+    'rosa': '#EC4899',
+    'pink': '#EC4899',
+    'púrpura': '#9333EA',
+    'purple': '#9333EA',
+    'gris': '#6B7280',
+    'gray': '#6B7280',
+    'grey': '#6B7280',
+    'marrón': '#92400E',
+    'brown': '#92400E',
+    'café': '#92400E',
+    'dorado': '#F59E0B',
+    'gold': '#F59E0B',
+    'plateado': '#9CA3AF',
+    'silver': '#9CA3AF',
+    'transparente': '#F3F4F6',
+    'transparent': '#F3F4F6',
+  }
+  
+  const normalizedName = colorName.toLowerCase().trim()
+  return colorMap[normalizedName] || '#6B7280' // Default gray
 }
 
 export const EnhancedCatalogCard: React.FC<EnhancedCatalogCardProps> = memo(({
@@ -228,6 +268,19 @@ export const EnhancedCatalogCard: React.FC<EnhancedCatalogCardProps> = memo(({
 
   const handleAddToCartClick = (e: React.MouseEvent) => {
     e.stopPropagation()
+    
+    // ✨ Validate variant selection for products with variants
+    const hasVariants = variantOptions.colors.length > 0 || variantOptions.sizes.length > 0
+    if (hasVariants && !selectedColor && !selectedSize && !autoSelectedVariant) {
+      // Show error message and don't add to cart
+      const missingSelections = []
+      if (variantOptions.colors.length > 0 && !selectedColor) missingSelections.push('color')
+      if (variantOptions.sizes.length > 0 && !selectedSize) missingSelections.push('talla')
+      
+      toast.error(`Por favor selecciona: ${missingSelections.join(' y ')}`)
+      return
+    }
+    
     const currentVariant = getCurrentVariant()
     onAddToCart(product, currentVariant || autoSelectedVariant || undefined)
   }
@@ -445,14 +498,22 @@ export const EnhancedCatalogCard: React.FC<EnhancedCatalogCardProps> = memo(({
                     <button
                       key={color}
                       onClick={(e) => { e.stopPropagation(); handleColorSelect(color); }}
-                      className={`px-2 py-1 rounded text-xs border transition-all ${
+                      className={`px-2 py-1 rounded text-xs border transition-all flex items-center gap-1 ${
                         selectedColor === color
                           ? 'border-blue-500 bg-blue-50 text-blue-700'
                           : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
                       }`}
                       title={color}
                     >
-                      {color}
+                      {/* Color circle */}
+                      <div 
+                        className="w-3 h-3 rounded-full border border-gray-300 flex-shrink-0"
+                        style={{ 
+                          backgroundColor: getColorHex(color),
+                          borderColor: getColorHex(color) === '#FFFFFF' ? '#D1D5DB' : getColorHex(color)
+                        }}
+                      ></div>
+                      <span>{color}</span>
                     </button>
                   ))}
                 </div>

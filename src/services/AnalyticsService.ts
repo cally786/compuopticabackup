@@ -6,6 +6,9 @@ import type {
   TablesUpdate 
 } from './supabase'
 
+// Edge Function URL for session analytics
+const SESSION_ANALYTICS_EDGE_FUNCTION_URL = `${supabase.supabaseUrl}/functions/v1/session-analytics`
+
 type UserSession = Tables<'user_sessions'>
 type ProductVisit = Tables<'product_visits'>
 
@@ -73,6 +76,41 @@ export interface ProductAnalytics {
 }
 
 export class AnalyticsService extends BaseService {
+
+  /**
+   * Get session analytics using Edge Function (OPTIMIZED for low egress)
+   */
+  async getSessionAnalytics(timeRange: string = '7d', limit: number = 1000): Promise<ServiceResponse<any>> {
+    try {
+      const response = await fetch(`${SESSION_ANALYTICS_EDGE_FUNCTION_URL}?timeRange=${timeRange}&limit=${limit}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${supabase.supabaseKey}`,
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error(`Edge Function failed: ${response.status}`)
+      }
+
+      const data = await response.json()
+
+      return {
+        success: true,
+        data
+      }
+    } catch (error: any) {
+      console.error('Error fetching session analytics:', error)
+      return {
+        success: false,
+        error: {
+          message: error.message || 'Error al obtener session analytics',
+          code: 'SESSION_ANALYTICS_ERROR'
+        }
+      }
+    }
+  }
   private currentSessionId: string | null = null
   private sessionStartTime: number | null = null
 
@@ -297,7 +335,8 @@ export class AnalyticsService extends BaseService {
       async () => {
         let query = this.client
           .from('user_sessions')
-          .select('*')
+          .select('id, session_id, device_info, created_at, last_activity')
+          .limit(1000)
 
         // Apply filters
         if (filters.date_range) {

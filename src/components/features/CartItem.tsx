@@ -31,6 +31,17 @@ export const CartItem: React.FC<CartItemProps> = ({
   // 🔍 Get first image (with hard delete, all images in DB are active)
   const primaryImage = product.product_images?.[0]
 
+  // Debug log to see what data we're receiving
+  console.log('🛒 CartItem product data:', {
+    id: product.id,
+    name: product.name,
+    brand: product.brand,
+    brands: product.brands,
+    price_cents: product.price_cents,
+    sale_price_cents: product.sale_price_cents,
+    product_images: product.product_images
+  })
+
   // Sync quantity with store
   useEffect(() => {
     setQuantity(item.quantity)
@@ -78,9 +89,19 @@ export const CartItem: React.FC<CartItemProps> = ({
     }).format(cents / 100)
   }
 
-  const currentPrice = product.sale_price_cents || product.price_cents
-  const originalPrice = product.sale_price_cents ? product.price_cents : null
+  // Make sure we have valid prices (default to 0 if not available)
+  const currentPrice = product.sale_price_cents || product.price_cents || 0
+  const originalPrice = (product.sale_price_cents && product.price_cents) ? product.price_cents : null
   const itemTotal = currentPrice * quantity
+
+  console.log('💰 Price calculation:', {
+    sale_price_cents: product.sale_price_cents,
+    price_cents: product.price_cents,
+    currentPrice,
+    originalPrice,
+    quantity,
+    itemTotal
+  })
 
   const isOutOfStock = product.track_inventory && (product.stock_quantity || 0) <= 0
 
@@ -106,7 +127,9 @@ export const CartItem: React.FC<CartItemProps> = ({
         <div className="space-y-1">
           {/* Brand */}
           <p className={`text-gray-500 ${compact ? 'text-xs' : 'text-sm'}`}>
-            {product.brand.name}
+            {typeof product.brands === 'string' 
+              ? product.brands 
+              : product.brands?.name || (typeof product.brand === 'string' ? product.brand : product.brand?.name) || 'Sin marca'}
           </p>
 
           {/* Product name */}
@@ -116,7 +139,7 @@ export const CartItem: React.FC<CartItemProps> = ({
               compact ? 'text-sm' : 'text-base'
             }`}
           >
-            {product.name}
+            {product.name || product.display_name || 'Producto sin nombre'}
           </Link>
 
           {/* Specifications */}
@@ -131,7 +154,7 @@ export const CartItem: React.FC<CartItemProps> = ({
             </div>
           )}
 
-          {/* Stock warning */}
+          {/* Stock info */}
           {stockWarning && (
             <div className={`flex items-center gap-1 ${
               isOutOfStock ? 'text-red-600' : 'text-yellow-600'
@@ -142,6 +165,11 @@ export const CartItem: React.FC<CartItemProps> = ({
                 <CheckCircleIcon className="w-3 h-3" />
               )}
               {stockWarning}
+            </div>
+          )}
+          {product.track_inventory && product.stock_quantity !== null && (
+            <div className={`${compact ? 'text-xs' : 'text-sm'} text-gray-600`}>
+              Stock: {product.stock_quantity}
             </div>
           )}
 

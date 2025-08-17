@@ -15,7 +15,7 @@ export { ProductService, productService } from '../ProductService'
 export { ProductCatalogService, productCatalogService } from '../ProductCatalogService'
 export { ProductAdminService, productAdminService } from '../ProductAdminService'
 export { ProductCacheService, productCacheService } from '../ProductCacheService'
-export { SiigoProductSyncService, siigoProductSyncService } from '../SiigoProductSyncService'
+// export { SiigoProductSyncService, siigoProductSyncService } from '../SiigoProductSyncService' // DISABLED: Edge Functions handle sync
 export { ProductQueryBuilder } from '../ProductQueryBuilder'
 
 // Type exports for backward compatibility
@@ -34,11 +34,12 @@ export type {
   CacheStats
 } from '../ProductCacheService'
 
-export type {
-  SiigoSyncResult,
-  SiigoProductData,
-  SyncConfiguration
-} from '../SiigoProductSyncService'
+// SIIGO types removed - Edge Functions handle sync
+// export type {
+//   SiigoSyncResult,
+//   SiigoProductData,
+//   SyncConfiguration
+// } from '../SiigoProductSyncService'
 
 export type {
   QueryBuilderOptions,
@@ -66,7 +67,7 @@ export const createProductServices = () => {
     catalog: productCatalogService,
     admin: productAdminService,
     cache: productCacheService,
-    siigo: siigoProductSyncService,
+    // siigo: siigoProductSyncService, // DISABLED: Edge Functions handle sync
     queryBuilder: new ProductQueryBuilder(productService.client)
   }
 }
@@ -96,7 +97,7 @@ export const ProductServiceUtils = {
   async getServiceStats() {
     const [cacheStats, syncStats] = await Promise.all([
       Promise.resolve(productCacheService.getCacheStats()),
-      siigoProductSyncService.getSyncStatistics()
+      Promise.resolve({ data: null, error: null }) // SIIGO disabled
     ])
 
     return {
@@ -120,7 +121,7 @@ export const ProductServiceUtils = {
         productCatalogService.getCatalogProducts({ limit: 1 }),
         productAdminService.getAllProducts({}, { limit: 1 }),
         productCacheService.getCategories(),
-        siigoProductSyncService.getSyncStatistics()
+        Promise.resolve({ data: true, error: null }) // SIIGO disabled
       ])
 
       return {

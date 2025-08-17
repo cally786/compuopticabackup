@@ -11,6 +11,7 @@ interface AdminImageGridProps {
   onImageDeleted?: (imageId: string) => void
   onImageDisassociated?: (imageId: string) => void // New callback for shared images
   sharedImageUrls?: string[] // URLs of images that are shared/associated
+  sharedImageSources?: Record<string, string> // Map of image URL to source product name
   className?: string
   showProductInfo?: boolean
 }
@@ -20,6 +21,7 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
   onImageDeleted,
   onImageDisassociated,
   sharedImageUrls = [],
+  sharedImageSources = {},
   className = '',
   showProductInfo = false
 }) => {
@@ -41,10 +43,15 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
     if (!image) return
 
     const isSharedImage = sharedImageUrls.includes(image.url)
+    const sourceProductName = sharedImageSources[image.url]
     
     if (isSharedImage) {
-      // Handle shared image disassociation
-      if (!confirm('⚠️ ¿Estás seguro de que quieres DESASOCIAR esta imagen? La imagen seguirá existiendo en el producto original.')) {
+      // Handle shared image disassociation with specific product name
+      const confirmMessage = sourceProductName 
+        ? `⚠️ ¿Estás seguro de que quieres DESASOCIAR esta imagen con ${sourceProductName}? La imagen seguirá existiendo en el producto original.`
+        : '⚠️ ¿Estás seguro de que quieres DESASOCIAR esta imagen? La imagen seguirá existiendo en el producto original.'
+      
+      if (!confirm(confirmMessage)) {
         return
       }
     } else {
@@ -62,7 +69,10 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
       if (isSharedImage) {
         // Use disassociation callback for shared images
         onImageDisassociated?.(imageId)
-        toast.success('🔗 Imagen desasociada correctamente')
+        const toastMessage = sourceProductName 
+          ? `🔗 Imagen desasociada de ${sourceProductName}` 
+          : '🔗 Imagen desasociada correctamente'
+        toast.success(toastMessage)
       } else {
         // Use deletion service for original images
         const result = await imageUploadService.deleteImage(imageId)
@@ -154,7 +164,10 @@ export const AdminImageGrid: React.FC<AdminImageGridProps> = ({
                     onClick={() => handleDeleteImage(image.id)}
                     disabled={deletingImageId === image.id}
                     className="p-2 bg-red-600 text-white rounded-full hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    title={isSharedImage ? "Desasociar imagen" : "Eliminar imagen"}
+                    title={isSharedImage ? 
+                      (sharedImageSources[image.url] ? `Desasociar de ${sharedImageSources[image.url]}` : "Desasociar imagen") : 
+                      "Eliminar imagen"
+                    }
                   >
                     {deletingImageId === image.id ? (
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>

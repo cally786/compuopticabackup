@@ -1,4 +1,4 @@
-import React, { memo } from 'react'
+import React, { memo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { 
   EyeIcon,
@@ -6,6 +6,9 @@ import {
   ShoppingCartIcon
 } from '@heroicons/react/24/outline'
 import { preloadProduct } from '../../hooks/useProductCache'
+import { wishlistService } from '../../services/WishlistService'
+import { useUserStore } from '../../stores/userStore'
+import { toast } from 'react-hot-toast'
 import LazyImage from '../ui/LazyImage'
 
 interface CatalogProduct {
@@ -44,6 +47,8 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = memo(({
   cartLoading
 }) => {
   const navigate = useNavigate()
+  const { isAuthenticated } = useUserStore()
+  const [wishlistLoading, setWishlistLoading] = useState(false)
 
   const handleProductClick = () => {
     navigate(`/producto/${product.slug}`)
@@ -57,6 +62,44 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = memo(({
   const handleViewDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     navigate(`/producto/${product.slug}`)
+  }
+
+  const handleAddToWishlistClick = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    console.log('🔥 Wishlist button clicked for product:', product.id, product.name)
+    
+    if (!isAuthenticated()) {
+      console.log('❌ User not authenticated')
+      toast.error('Debes iniciar sesión para agregar productos a favoritos')
+      navigate('/auth/login')
+      return
+    }
+
+    console.log('✅ User authenticated, adding to wishlist...')
+    setWishlistLoading(true)
+    try {
+      const result = await wishlistService.toggleWishlist(product.id)
+      console.log('🔄 Wishlist service result:', result)
+      
+      if (result.success && result.data) {
+        if (result.data.isInWishlist) {
+          console.log('✅ Added to wishlist')
+          toast.success(`${product.name} agregado a favoritos`)
+        } else {
+          console.log('✅ Removed from wishlist')
+          toast.success(`${product.name} removido de favoritos`)
+        }
+      } else {
+        console.log('❌ Error result:', result.error)
+        toast.error(result.error?.message || 'Error al actualizar favoritos')
+      }
+    } catch (error) {
+      console.error('💥 Error toggling wishlist:', error)
+      toast.error('Error al actualizar favoritos')
+    } finally {
+      setWishlistLoading(false)
+      console.log('🏁 Wishlist operation finished')
+    }
   }
 
   return (
@@ -104,10 +147,16 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = memo(({
               <EyeIcon className="h-5 w-5" />
             </button>
             <button 
-              className="bg-white p-2 rounded-full hover:bg-red-500 hover:text-white transition-colors" 
+              onClick={handleAddToWishlistClick}
+              disabled={wishlistLoading}
+              className="bg-white p-2 rounded-full hover:bg-red-500 hover:text-white disabled:opacity-50 transition-colors" 
               title="Agregar a favoritos"
             >
-              <HeartIcon className="h-5 w-5" />
+              {wishlistLoading ? (
+                <div className="w-5 h-5 border-2 border-gray-300 border-t-red-500 rounded-full animate-spin"></div>
+              ) : (
+                <HeartIcon className="h-5 w-5" />
+              )}
             </button>
             <button 
               onClick={handleAddToCartClick}

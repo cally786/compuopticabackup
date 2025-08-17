@@ -9,7 +9,7 @@ import type {
 
 export interface CreateMovementData {
   productId: string
-  movementType: 'sale' | 'purchase' | 'adjustment' | 'transfer' | 'return'
+  movementType: 'sale' | 'purchase' | 'adjustment' | 'transfer' | 'return' | 'reservation' | 'release'
   quantity: number
   reason?: string
   reference?: string
@@ -211,10 +211,20 @@ export class InventoryService {
         .eq('product_id', data.productId)
         .single()
 
-      if (stockError) throw stockError
+      // Read product fallback stock from products table
+      const { data: productRow } = await supabase
+        .from('products')
+        .select('stock_quantity, track_inventory')
+        .eq('id', data.productId)
+        .single()
 
-      const previousStock = stockData?.quantity || 0
-      const newStock = previousStock + data.quantity
+      // If no row in product_stock, fall back to products.stock_quantity
+      const previousStock = (stockData?.quantity ?? productRow?.stock_quantity ?? 0) as number
+      let newStock = previousStock + data.quantity
+      if (productRow?.track_inventory) {
+        // Clamp to >= 0 for tracked products
+        newStock = Math.max(0, newStock)
+      }
 
       // Create movement record
       const { data: movement, error: movementError } = await supabase
@@ -236,17 +246,28 @@ export class InventoryService {
 
       if (movementError) throw movementError
 
-      // Update stock
-      const { error: updateError } = await supabase
+      // Upsert into product_stock
+      const { error: upsertError } = await supabase
         .from('product_stock')
-        .update({ 
+        .upsert({
+          product_id: data.productId,
           quantity: newStock,
-          available_quantity: newStock, // Assuming no reservations for now
+          // available_quantity is a generated column (quantity - reserved_quantity)
           last_updated_at: new Date().toISOString()
-        })
-        .eq('product_id', data.productId)
+        }, { onConflict: 'product_id' })
 
-      if (updateError) throw updateError
+      if (upsertError) throw upsertError
+
+      // Also update products.stock_quantity to keep UI in sync
+      const { error: productsUpdateError } = await supabase
+        .from('products')
+        .update({ 
+          stock_quantity: newStock,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', data.productId)
+
+      if (productsUpdateError) throw productsUpdateError
 
       // Check for alerts
       await this.checkAndCreateAlerts(data.productId)
@@ -402,6 +423,188 @@ export class InventoryService {
       }
     } catch (error) {
       console.error('Error checking alerts:', error)
+    }
+  }
+
+  // Stock reservation methods for checkout process
+  async reserveStock(productId: string, quantity: number, reference?: string): Promise<ServiceResponse<void>> {
+    try {
+      // Get current stock info
+      const { data: currentStock, error: fetchError } = await supabase
+        .from('product_stock')
+        .select('quantity, reserved_quantity')
+        .eq('product_id', productId)
+        .single()
+
+      if (fetchError) throw fetchError
+
+      const newReservedQuantity = (currentStock?.reserved_quantity || 0) + quantity
+      const availableQuantity = (currentStock?.quantity || 0) - newReservedQuantity
+
+      // Check if there's enough available stock
+      if (availableQuantity < 0) {
+        return {
+          success: false,
+          error: {
+            message: 'No hay suficiente stock disponible para reservar',
+            code: 'INSUFFICIENT_STOCK'
+          }
+        }
+      }
+
+      // Update reserved quantity
+      const { error: updateError } = await supabase
+        .from('product_stock')
+        .upsert({
+          product_id: productId,
+          quantity: currentStock?.quantity || 0,
+          reserved_quantity: newReservedQuantity,
+          last_updated_at: new Date().toISOString()
+        }, { onConflict: 'product_id' })
+
+      if (updateError) throw updateError
+
+      // Log the reservation movement
+      await supabase
+        .from('inventory_movements')
+        .insert({
+          product_id: productId,
+          movement_type: 'reservation',
+          quantity: quantity,
+          previous_stock: currentStock?.quantity || 0,
+          new_stock: currentStock?.quantity || 0, // Stock quantity doesn't change, only reserved
+          reason: 'Stock reservado para checkout',
+          reference: reference || 'checkout-reserve',
+          created_at: new Date().toISOString()
+        })
+
+      return { success: true, data: undefined }
+    } catch (error: any) {
+      console.error('Error reserving stock:', error)
+      return {
+        success: false,
+        error: {
+          message: error.message || 'Error al reservar stock',
+          code: 'RESERVE_STOCK_ERROR'
+        }
+      }
+    }
+  }
+
+  async releaseReservation(productId: string, quantity: number, reference?: string): Promise<ServiceResponse<void>> {
+    try {
+      // Get current stock info
+      const { data: currentStock, error: fetchError } = await supabase
+        .from('product_stock')
+        .select('quantity, reserved_quantity')
+        .eq('product_id', productId)
+        .single()
+
+      if (fetchError) throw fetchError
+
+      const newReservedQuantity = Math.max(0, (currentStock?.reserved_quantity || 0) - quantity)
+
+      // Update reserved quantity
+      const { error: updateError } = await supabase
+        .from('product_stock')
+        .upsert({
+          product_id: productId,
+          quantity: currentStock?.quantity || 0,
+          reserved_quantity: newReservedQuantity,
+          last_updated_at: new Date().toISOString()
+        }, { onConflict: 'product_id' })
+
+      if (updateError) throw updateError
+
+      // Log the release movement
+      await supabase
+        .from('inventory_movements')
+        .insert({
+          product_id: productId,
+          movement_type: 'release',
+          quantity: quantity,
+          previous_stock: currentStock?.quantity || 0,
+          new_stock: currentStock?.quantity || 0, // Stock quantity doesn't change, only reserved
+          reason: 'Liberación de reserva de stock',
+          reference: reference || 'checkout-release',
+          created_at: new Date().toISOString()
+        })
+
+      return { success: true, data: undefined }
+    } catch (error: any) {
+      console.error('Error releasing reservation:', error)
+      return {
+        success: false,
+        error: {
+          message: error.message || 'Error al liberar reserva',
+          code: 'RELEASE_RESERVATION_ERROR'
+        }
+      }
+    }
+  }
+
+  async commitReservation(productId: string, quantity: number, reference?: string): Promise<ServiceResponse<void>> {
+    try {
+      // Get current stock info
+      const { data: currentStock, error: fetchError } = await supabase
+        .from('product_stock')
+        .select('quantity, reserved_quantity')
+        .eq('product_id', productId)
+        .single()
+
+      if (fetchError) throw fetchError
+
+      const newQuantity = Math.max(0, (currentStock?.quantity || 0) - quantity)
+      const newReservedQuantity = Math.max(0, (currentStock?.reserved_quantity || 0) - quantity)
+
+      // Update both actual and reserved quantities
+      const { error: updateError } = await supabase
+        .from('product_stock')
+        .upsert({
+          product_id: productId,
+          quantity: newQuantity,
+          reserved_quantity: newReservedQuantity,
+          last_updated_at: new Date().toISOString()
+        }, { onConflict: 'product_id' })
+
+      if (updateError) throw updateError
+
+      // Update products.stock_quantity to keep UI in sync
+      await supabase
+        .from('products')
+        .update({ 
+          stock_quantity: newQuantity,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', productId)
+
+      // Log the sale movement
+      await supabase
+        .from('inventory_movements')
+        .insert({
+          product_id: productId,
+          movement_type: 'sale',
+          quantity: quantity,
+          previous_stock: currentStock?.quantity || 0,
+          new_stock: newQuantity,
+          reason: 'Venta confirmada - stock definitivo reducido',
+          reference: reference || 'checkout-commit',
+          created_at: new Date().toISOString()
+        })
+
+      // Check for alerts
+      await this.checkAndCreateAlerts(productId)
+
+      return { success: true, data: undefined }
+    } catch (error: any) {
+      console.error('Error committing reservation:', error)
+      return {
+        success: false,
+        error: {
+          message: error.message || 'Error al confirmar reserva',
+          code: 'COMMIT_RESERVATION_ERROR'
+        }
+      }
     }
   }
 }

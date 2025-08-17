@@ -7,6 +7,7 @@ import {
   ExclamationTriangleIcon
 } from '@heroicons/react/24/outline'
 import { useCartStore } from '../../stores'
+import { useNavigate } from 'react-router-dom'
 import { CartItem } from './CartItem'
 
 interface CartDrawerProps {
@@ -15,13 +16,11 @@ interface CartDrawerProps {
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
+  const navigate = useNavigate()
   const {
     items,
     getTotalItems,
-    getTotalPrice,
     getSubtotal,
-    getShipping,
-    getTax,
     isLoading,
     error,
     validateCart
@@ -69,9 +68,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
   }
 
   const subtotal = getSubtotal()
-  const shipping = getShipping()
-  const tax = getTax()
-  const total = getTotalPrice()
+
+  // Simple navigation to checkout (Amazon pattern - no reservation until payment)
+  const handleCheckoutNavigation = (e: React.MouseEvent) => {
+    e.preventDefault()
+    onClose()
+    navigate('/checkout')
+  }
 
   return (
     <>
@@ -172,28 +175,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
             {/* Summary */}
             <div className="p-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Subtotal:</span>
+                <span className="text-gray-600">Subtotal productos:</span>
                 <span className="font-medium">{formatPrice(subtotal)}</span>
               </div>
-              
-              {shipping > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Envío:</span>
-                  <span className="font-medium">{formatPrice(shipping)}</span>
-                </div>
-              )}
-              
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">IVA (19%):</span>
-                <span className="font-medium">{formatPrice(tax)}</span>
-              </div>
-              
-              <div className="border-t pt-2">
-                <div className="flex justify-between">
-                  <span className="text-base font-semibold text-gray-900">Total:</span>
-                  <span className="text-lg font-bold text-gray-900">{formatPrice(total)}</span>
-                </div>
-              </div>
+              <p className="text-xs text-gray-500 pt-1">
+                El envío y el total final se calculan según tu ciudad en el checkout.
+              </p>
             </div>
 
             {/* Actions */}
@@ -208,7 +195,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
               
               <Link
                 to="/checkout"
-                onClick={onClose}
+                onClick={handleCheckoutNavigation}
                 className="block w-full text-center px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors font-medium"
               >
                 Proceder al checkout
