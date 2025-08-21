@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CompuÓptica - Monturas y Gafas de Sol</title>
+    <meta name="description" content="Encuentra las mejores monturas y gafas de sol en CompuÓptica. Calidad garantizada y entrega rápida.">
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="stylesheet" href="assets/css/components.css">
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <!-- Header -->
+    <header id="header" class="header">
+        <nav class="nav container">
+            <div class="nav__logo">
+                <img src="assets/images/logo.png" alt="CompuÓptica" class="nav__logo-img">
+            </div>
+            
+            <div class="nav__menu" id="nav-menu">
+                <ul class="nav__list">
+                    <li class="nav__item"><a href="#home" class="nav__link">Inicio</a></li>
+                    <li class="nav__item"><a href="#products" class="nav__link">Productos</a></li>
+                    <li class="nav__item"><a href="#brands" class="nav__link">Marcas</a></li>
+                    <li class="nav__item"><a href="#contact" class="nav__link">Contacto</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav__actions">
+                <button class="nav__search-btn" id="search-btn">
+                    <i class="fas fa-search"></i>
+                </button>
+                <button class="nav__cart-btn" id="cart-btn">
+                    <i class="fas fa-shopping-cart"></i>
+                    <span class="nav__cart-count" id="cart-count">0</span>
+                </button>
+                <button class="nav__user-btn" id="user-btn">
+                    <i class="fas fa-user"></i>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main id="main-content">
+        <!-- Home Section -->
+        <section id="home" class="hero">
+            <div class="hero__container container">
+                <div class="hero__content">
+                    <h1 class="hero__title">Encuentra tu estilo perfecto</h1>
+                    <p class="hero__description">Descubre nuestra colección de monturas y gafas de sol de las mejores marcas</p>
+                    <button class="hero__cta-btn" onclick="showProducts()">Ver Productos</button>
+                </div>
+                <div class="hero__image">
+                    <img src="assets/images/hero-glasses.jpg" alt="Gafas CompuÓptica">
+                </div>
+            </div>
+        </section>
+
+        <!-- Products Section -->
+        <section id="products" class="products section">
+            <div class="container">
+                <h2 class="section__title">Nuestros Productos</h2>
+                
+                <!-- Filters -->
+                <div class="products__filters">
+                    <div class="filter-group">
+                        <label for="category-filter">Categoría:</label>
+                        <select id="category-filter" class="filter-select">
+                            <option value="">Todas las categorías</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="brand-filter">Marca:</label>
+                        <select id="brand-filter" class="filter-select">
+                            <option value="">Todas las marcas</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="price-range">Precio:</label>
+                        <input type="range" id="price-range" min="0" max="500000" step="10000" class="filter-range">
+                        <span id="price-display">$0 - $500,000</span>
+                    </div>
+                </div>
+                
+                <!-- Product Grid -->
+                <div class="products__grid" id="products-grid">
+                    <!-- Products will be loaded here -->
+                </div>
+                
+                <!-- Pagination -->
+                <div class="products__pagination" id="pagination">
+                    <!-- Pagination will be loaded here -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Cart Modal -->
+    <div id="cart-modal" class="modal">
+        <div class="modal__content">
+            <div class="modal__header">
+                <h3>Carrito de Compras</h3>
+                <button class="modal__close" onclick="closeCart()">&times;</button>
+            </div>
+            <div class="modal__body" id="cart-items">
+                <!-- Cart items will be loaded here -->
+            </div>
+            <div class="modal__footer">
+                <div class="cart__total" id="cart-total">Total: $0</div>
+                <button class="btn btn--primary" onclick="checkout()">Proceder al Pago</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils/api.js"></script>
+    <script src="assets/js/utils/cart.js"></script>
+    <script src="assets/js/components/productCard.js"></script>
+    <script src="assets/js/services/productService.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>

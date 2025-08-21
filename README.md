@@ -1,82 +1,69 @@
-# CompuÓptica E-commerce - Production Ready
+# React + TypeScript + Vite
 
-🚀 **E-commerce de monturas compilado y listo para hosting básico colombiano**
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
-## 📦 Contenido
+Currently, two official plugins are available:
 
-Este repositorio contiene la **versión de producción** del e-commerce CompuÓptica, optimizada para deployment en hosting básico.
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
 
-### 📁 Estructura:
-```
-compuoptica-ecommerce/
-├── dist/                    # 🎯 Aplicación compilada (SUBIR A HOSTING)
-│   ├── index.html          # Página principal
-│   ├── assets/             # CSS y JavaScript optimizados
-│   ├── images/             # Imágenes procesadas
-│   └── manifest.json       # PWA manifest
-├── .env                    # Variables de entorno (Supabase + Wompi)
-├── package.json            # Dependencias (solo para builds futuros)
-└── README.md               # Esta documentación
-```
+## Expanding the ESLint configuration
 
-## 🚀 Deployment Rápido
+If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
 
-### Opción 1: Hosting Básico Colombiano
-1. **Comprimir carpeta `dist/`**
-2. **Subir a hosting via cPanel/FTP**
-3. **Extraer en `public_html/`**
-4. **¡Listo!** - Tu e-commerce está online
+```js
+export default tseslint.config([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
 
-### Opción 2: Netlify (Gratis)
-```bash
-# Drag & drop la carpeta dist/ en netlify.com
-```
+      // Remove tseslint.configs.recommended and replace with this
+      ...tseslint.configs.recommendedTypeChecked,
+      // Alternatively, use this for stricter rules
+      ...tseslint.configs.strictTypeChecked,
+      // Optionally, add this for stylistic rules
+      ...tseslint.configs.stylisticTypeChecked,
 
-## 💰 Costos de Hosting
-
-| Hosting | Precio/mes | Compatible |
-|---------|------------|------------|
-| Hostinger Colombia | $3-8 | ✅ |
-| SiteGround | $6-12 | ✅ |
-| Bluehost | $5-10 | ✅ |
-| Netlify | $0 | ✅ |
-
-## 🔧 Tecnología
-
-- **Frontend**: React compilado a HTML/CSS/JS estático
-- **Backend**: Supabase (PostgreSQL + APIs)
-- **Pagos**: Wompi (gateway colombiano)
-- **Hosting**: Compatible con cualquier servidor básico
-
-## 📊 Performance
-
-- **HTML**: 9.93 KB (gzip: 3.33 KB)
-- **CSS**: 79.87 KB (gzip: 12.11 KB)
-- **JS**: 1.27 MB (gzip: 327.30 KB)
-- **PWA**: Service Worker incluido
-- **SEO**: Optimizado para Colombia
-
-## ⚙️ Variables de Entorno
-
-El archivo `.env` contiene:
-- Credenciales Supabase (database)
-- Claves Wompi (pagos)
-- Configuración de sandbox/producción
-
-## 🛠️ Builds Futuros
-
-Si necesitas hacer cambios:
-```bash
-npm install          # Reinstalar dependencias
-npm run build        # Generar nuevo dist/
+      // Other configs...
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
 ```
 
-## 📞 Soporte
+You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
 
-- **Supabase**: https://vwcnljszwldodinycxvc.supabase.co
-- **Hosting**: Cualquier hosting básico con HTML/CSS/JS
-- **Dominio**: Configurar DNS hacia tu hosting
+```js
+// eslint.config.js
+import reactX from 'eslint-plugin-react-x'
+import reactDom from 'eslint-plugin-react-dom'
 
----
-
-**✅ Aplicación probada y funcionando** - Lista para Colombia 🇨🇴
+export default tseslint.config([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+      // Enable lint rules for React
+      reactX.configs['recommended-typescript'],
+      // Enable lint rules for React DOM
+      reactDom.configs.recommended,
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+```
