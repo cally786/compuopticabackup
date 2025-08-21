@@ -345,7 +345,7 @@ export const EnhancedCatalogCard: React.FC<EnhancedCatalogCardProps> = memo(({
       {/* Product Image with Enhanced Gallery */}
       <div className="relative cursor-pointer" onClick={handleProductClick}>
         <LazyImage
-          src={currentImage?.url || product.images?.[0]?.url || '/api/placeholder/400/400'}
+          src={currentImage?.url || product.images?.[0]?.url || '/placeholder-product.jpg'}
           alt={currentImage?.alt_text || product.images?.[0]?.alt_text || product.name}
           className="w-full h-full"
           responsive="catalogGrid"

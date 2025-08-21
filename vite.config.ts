@@ -9,6 +9,7 @@ export default defineConfig({
     react(),
   ],
   server: {
+    // Bind to all interfaces for flexibility (Docker/WSL/local)
     host: '0.0.0.0',
     port: 5173,
     watch: {
@@ -16,7 +17,8 @@ export default defineConfig({
       interval: 100     // ✅ Polling cada 100ms (más rápido)
     },
     hmr: {
-      host: '0.0.0.0',   // ✅ HMR para Docker
+      // Use browser-friendly host to fix WS connection errors in local browsers
+      host: 'localhost',
       port: 5173
     }
   }

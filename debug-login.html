@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Debug Login</title>
+</head>
+<body>
+  <h1>Debug Login - Email No Confirmado</h1>
+  <button onclick="testLogin()">Test Login carlosonapo@gmail.com</button>
+  <div id="output"></div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+    
+    const supabaseUrl = 'https://vwcnljszwldodinycxvc.supabase.co'
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8'
+    
+    const supabase = createClient(supabaseUrl, supabaseKey)
+    
+    window.testLogin = async function() {
+      const output = document.getElementById('output')
+      output.innerHTML = '<p>Testing login...</p>'
+      
+      try {
+        const result = await supabase.auth.signInWithPassword({
+          email: 'carlosonapo@gmail.com',
+          password: 'gDpttb0808'
+        })
+        
+        output.innerHTML = `
+          <h3>Resultado completo:</h3>
+          <pre>${JSON.stringify(result, null, 2)}</pre>
+          <h3>result.error:</h3>
+          <pre>${JSON.stringify(result.error, null, 2)}</pre>
+          <h3>result.data:</h3>
+          <pre>${JSON.stringify(result.data, null, 2)}</pre>
+          <h3>result.data.error:</h3>
+          <pre>${JSON.stringify(result.data?.error, null, 2)}</pre>
+        `
+      } catch (error) {
+        output.innerHTML = `<h3>Error capturado:</h3><pre>${JSON.stringify(error, null, 2)}</pre>`
+      }
+    }
+  </script>
+</body>
+</html>

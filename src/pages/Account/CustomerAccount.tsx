@@ -85,10 +85,10 @@ const CustomerAccount: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
-                  Hola, {profile?.firstName}
+                  Hola, {profile?.firstName || 'Usuario'}
                 </h1>
                 <p className="text-gray-600">
-                  Cliente desde {profile ? formatDate(profile.joinedAt) : ''}
+                  Cliente {profile ? formatDate(profile.joinedAt) : ''}
                 </p>
               </div>
             </div>

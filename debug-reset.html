@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Password Reset</title>
+</head>
+<body>
+    <h1>Debug Password Reset Flow</h1>
+    
+    <h2>Paso 1: Enviar email reset</h2>
+    <button onclick="sendResetEmail()">Enviar reset email</button>
+    <div id="step1-result"></div>
+    
+    <h2>Paso 2: Estado de sesión actual</h2>
+    <button onclick="checkSession()">Verificar sesión</button>
+    <div id="session-result"></div>
+    
+    <h2>Paso 3: Cambiar password (solo si hay sesión válida)</h2>
+    <input type="password" id="newPassword" placeholder="Nueva contraseña">
+    <button onclick="updatePassword()">Cambiar password</button>
+    <div id="step3-result"></div>
+    
+    <h2>Paso 4: Test login con nueva password</h2>
+    <input type="email" id="loginEmail" value="carlosmario.argote@gmail.com">
+    <input type="password" id="loginPassword" placeholder="Contraseña">
+    <button onclick="testLogin()">Test Login</button>
+    <div id="login-result"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const { createClient } = supabase;
+        const supabaseClient = createClient(
+            'https://vwcnljszwldodinycxvc.supabase.co',
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8'
+        );
+
+        // Escuchar eventos de auth
+        supabaseClient.auth.onAuthStateChange((event, session) => {
+            console.log('🔄 Auth event:', event, session);
+            document.getElementById('session-result').innerHTML += 
+                `<p><strong>Event:</strong> ${event}</p>`;
+        });
+
+        async function sendResetEmail() {
+            console.log('📧 Enviando reset email...');
+            const { data, error } = await supabaseClient.auth.resetPasswordForEmail(
+                'carlosmario.argote@gmail.com',
+                {
+                    redirectTo: `http://localhost:5173/debug-reset.html`
+                }
+            );
+            
+            const result = document.getElementById('step1-result');
+            if (error) {
+                result.innerHTML = `<p style="color:red">Error: ${error.message}</p>`;
+                console.error('❌ Reset email error:', error);
+            } else {
+                result.innerHTML = `<p style="color:green">✅ Email enviado exitosamente</p>`;
+                console.log('✅ Reset email sent:', data);
+            }
+        }
+
+        async function checkSession() {
+            console.log('🔍 Verificando sesión...');
+            const { data: { session }, error } = await supabaseClient.auth.getSession();
+            
+            const result = document.getElementById('session-result');
+            if (error) {
+                result.innerHTML = `<p style="color:red">Error: ${error.message}</p>`;
+            } else if (session) {
+                result.innerHTML = `
+                    <p style="color:green">✅ Sesión válida encontrada</p>
+                    <p><strong>User ID:</strong> ${session.user.id}</p>
+                    <p><strong>Email:</strong> ${session.user.email}</p>
+                    <p><strong>Expires at:</strong> ${new Date(session.expires_at * 1000).toLocaleString()}</p>
+                `;
+                console.log('✅ Session found:', session);
+            } else {
+                result.innerHTML = `<p style="color:orange">❌ No hay sesión activa</p>`;
+                console.log('❌ No active session');
+            }
+        }
+
+        async function updatePassword() {
+            const newPassword = document.getElementById('newPassword').value;
+            if (!newPassword) {
+                alert('Ingresa una nueva contraseña');
+                return;
+            }
+
+            console.log('🔐 Cambiando password...');
+            const { data, error } = await supabaseClient.auth.updateUser({
+                password: newPassword
+            });
+            
+            const result = document.getElementById('step3-result');
+            if (error) {
+                result.innerHTML = `<p style="color:red">Error: ${error.message}</p>`;
+                console.error('❌ Password update error:', error);
+            } else {
+                result.innerHTML = `<p style="color:green">✅ Password actualizado exitosamente</p>`;
+                console.log('✅ Password updated:', data);
+            }
+        }
+
+        async function testLogin() {
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            if (!email || !password) {
+                alert('Ingresa email y contraseña');
+                return;
+            }
+
+            console.log('🔑 Probando login...');
+            const { data, error } = await supabaseClient.auth.signInWithPassword({
+                email: email,
+                password: password
+            });
+            
+            const result = document.getElementById('login-result');
+            if (error) {
+                result.innerHTML = `<p style="color:red">Error: ${error.message}</p>`;
+                console.error('❌ Login error:', error);
+            } else {
+                result.innerHTML = `<p style="color:green">✅ Login exitoso</p>`;
+                console.log('✅ Login successful:', data);
+            }
+        }
+
+        // Auto-check session on load
+        window.onload = () => {
+            setTimeout(checkSession, 1000);
+        };
+    </script>
+</body>
+</html>

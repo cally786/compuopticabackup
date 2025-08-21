@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { EyeIcon, HeartIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid';
 import { useCartStore } from '../../stores/cartStore';
+import { supabase } from '../../services/supabase';
+import LazyImage from '../../components/ui/LazyImage';
 import { toast } from 'react-hot-toast';
 
-// Featured products will be loaded from Supabase
+// Featured products interface matching database structure
 interface FeaturedProduct {
   id: string;
   name: string;
   slug: string;
-  price_cents: number;
+  price: number;
   sale_price_cents: number | null;
   brand_name: string;
   category_name: string;
@@ -24,6 +26,7 @@ interface FeaturedProduct {
   stock_quantity: number | null;
   is_new: boolean;
   is_active: boolean;
+  variant_attributes: any;
 }
 
 export const FeaturedProducts: React.FC = () => {
@@ -32,99 +35,113 @@ export const FeaturedProducts: React.FC = () => {
   const [featuredProducts, setFeaturedProducts] = useState<FeaturedProduct[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
 
-  // Load featured products from "Supabase" (using real data structure)
+  // Load featured products from Supabase database
   useEffect(() => {
     const loadFeaturedProducts = async () => {
       try {
-        // Simulating data from the MCP Supabase query - in real app this would be an API call
-        const realFeaturedProducts: FeaturedProduct[] = [
-          {
-            id: "352714fd-ad96-4c72-afb3-f3ebf01662a4",
-            name: "Ray-Ban Aviator Classic RB3025",
-            slug: "ray-ban-aviator-classic-rb3025",
-            price_cents: 32000000,
-            sale_price_cents: null,
-            brand_name: "Ray-Ban",
-            category_name: "Aviador",
-            images: [
-              {
-                url: "https://cdn.compuoptica.co/images/rayban-aviator-classic-rb3025-front.jpg",
-                alt_text: "Ray-Ban Aviator Classic RB3025 vista frontal con cristales G-15",
-                image_type: "primary",
-                display_order: 0
-              }
-            ],
-            track_inventory: true,
-            stock_quantity: 25,
-            is_new: false,
-            is_active: true
-          },
-          {
-            id: "513dff26-5ed4-4b7b-978d-c9892bb49520",
-            name: "Ray-Ban Wayfarer Classic RB2140",
-            slug: "ray-ban-wayfarer-classic-rb2140",
-            price_cents: 29500000,
-            sale_price_cents: null,
-            brand_name: "Ray-Ban",
-            category_name: "Wayfarer",
-            images: [
-              {
-                url: "https://cdn.compuoptica.co/images/rayban-wayfarer-classic-rb2140-front.jpg",
-                alt_text: "Ray-Ban Wayfarer Classic RB2140 negro brillante con G-15",
-                image_type: "primary",
-                display_order: 0
-              }
-            ],
-            track_inventory: true,
-            stock_quantity: 32,
-            is_new: false,
-            is_active: true
-          },
-          {
-            id: "747ad5a3-84d8-47de-b4f1-198a6ea35f77",
-            name: "Oakley Holbrook OO9102",
-            slug: "oakley-holbrook-oo9102",
-            price_cents: 35000000,
-            sale_price_cents: null,
-            brand_name: "Oakley",
-            category_name: "Deportivos",
-            images: [
-              {
-                url: "https://cdn.compuoptica.co/images/oakley-holbrook-oo9102-front.jpg",
-                alt_text: "Oakley Holbrook OO9102 vista frontal con lentes Prizm Daily",
-                image_type: "primary",
-                display_order: 0
-              }
-            ],
-            track_inventory: true,
-            stock_quantity: 20,
-            is_new: false,
-            is_active: true
-          },
-          {
-            id: "0cc34957-9586-43db-b8a5-2a44af2f56a9",
-            name: "Tom Ford Dimitry TF334",
-            slug: "tom-ford-dimitry-tf334",
-            price_cents: 75000000,
-            sale_price_cents: null,
-            brand_name: "Tom Ford",
-            category_name: "Clásicas",
-            images: [
-              {
-                url: "https://cdn.compuoptica.co/images/tomford-dimitry-tf334-front.jpg",
-                alt_text: "Tom Ford Dimitry TF334 acetato premium havana oscuro",
-                image_type: "primary",
-                display_order: 0
-              }
-            ],
-            track_inventory: true,
-            stock_quantity: 8,
-            is_new: false,
-            is_active: true
+        console.log('Loading featured products from database...');
+        
+        // Query for featured products with images
+        const { data, error } = await supabase
+          .from('products')
+          .select(`
+            *,
+            product_images (url, alt_text, image_type, display_order, is_primary)
+          `)
+          .eq('is_featured', true)
+          .eq('is_active', true)
+          .limit(4);
+          
+        console.log('Debug - basic query result:', { data, error });
+          
+        // Get brands and categories separately for now
+        let brandsData = {};
+        let categoriesData = {};
+        
+        if (data && data.length > 0) {
+          const brandIds = [...new Set(data.map((p: any) => p.brand_id).filter(Boolean))];
+          const categoryIds = [...new Set(data.map((p: any) => p.category_id).filter(Boolean))];
+          
+          console.log('Brand IDs:', brandIds);
+          console.log('Category IDs:', categoryIds);
+          
+          if (brandIds.length > 0) {
+            const { data: brands } = await supabase
+              .from('brands')
+              .select('id, name')
+              .in('id', brandIds);
+            console.log('Brands data:', brands);
+            brandsData = brands?.reduce((acc: any, brand: any) => {
+              acc[brand.id] = brand;
+              return acc;
+            }, {}) || {};
           }
-        ];
+          
+          if (categoryIds.length > 0) {
+            const { data: categories } = await supabase
+              .from('categories')
+              .select('id, name')
+              .in('id', categoryIds);
+            console.log('Categories data:', categories);
+            categoriesData = categories?.reduce((acc: any, category: any) => {
+              acc[category.id] = category;
+              return acc;
+            }, {}) || {};
+          }
+        }
 
-        setFeaturedProducts(realFeaturedProducts);
+        if (error) {
+          console.error('Supabase error loading featured products:', error);
+          toast.error('Error cargando productos destacados');
+          setLoadingProducts(false);
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          console.warn('No featured products found in database');
+          setLoadingProducts(false);
+          return;
+        }
+
+        console.log('Raw featured products data:', data);
+
+        // Transform the data to match our interface
+        const transformedProducts: FeaturedProduct[] = data.map((product: any) => {
+          // Get color and size from variant_attributes
+          const color = product.variant_attributes?.color || '';
+          const size = product.variant_attributes?.size || '';
+          
+          return {
+            id: product.id,
+            name: product.name,
+            slug: product.slug || product.name.toLowerCase().replace(/\s+/g, '-'),
+            price: product.price_cents ? product.price_cents / 100 : product.price,
+            sale_price_cents: product.sale_price_cents,
+            brand_name: (brandsData as any)[product.brand_id]?.name || 'Sin marca',
+            category_name: (categoriesData as any)[product.category_id]?.name || 'Sin categoría',
+            images: product.product_images && product.product_images.length > 0 
+              ? product.product_images.map((img: any) => ({
+                  url: img.url,
+                  alt_text: img.alt_text || `${product.name} ${color} ${size}`.trim(),
+                  image_type: img.image_type || 'primary',
+                  display_order: img.display_order || 0
+                }))
+              : [{
+                  url: '/placeholder-product.jpg',
+                  alt_text: `${product.name} ${color} ${size}`.trim(),
+                  image_type: 'primary',
+                  display_order: 0
+                }],
+            track_inventory: product.track_inventory || true,
+            stock_quantity: product.stock_quantity,
+            is_new: product.is_new || false,
+            is_active: product.is_active,
+            variant_attributes: product.variant_attributes
+          };
+        });
+
+        console.log('Transformed featured products:', transformedProducts);
+        setFeaturedProducts(transformedProducts);
         setLoadingProducts(false);
       } catch (error) {
         console.error('Error loading featured products:', error);
@@ -135,8 +152,8 @@ export const FeaturedProducts: React.FC = () => {
     loadFeaturedProducts();
   }, []);
   
-  const formatPrice = (priceCents: number) => {
-    const price = priceCents / 100; // Convert from cents to pesos
+  const formatPrice = (price: number) => {
+    // Price is already in pesos (not cents)
     return new Intl.NumberFormat('es-CO', {
       style: 'currency',
       currency: 'COP',
@@ -150,13 +167,13 @@ export const FeaturedProducts: React.FC = () => {
       id: featuredProduct.id,
       name: featuredProduct.name,
       slug: featuredProduct.slug,
-      price_cents: featuredProduct.price_cents,
+      price_cents: Math.round(featuredProduct.price * 100), // Convert price to cents for cart
       sale_price_cents: featuredProduct.sale_price_cents,
       brand: featuredProduct.brand_name,
       category: featuredProduct.category_name,
       brands: { name: featuredProduct.brand_name },
       categories: { name: featuredProduct.category_name },
-      product_images: featuredProduct.images?.map(img => ({ image_url: img.url })) || [{ image_url: '/api/placeholder/300/300' }],
+      product_images: featuredProduct.images?.map(img => ({ image_url: img.url })) || [{ image_url: '/placeholder-product.jpg' }],
       track_inventory: featuredProduct.track_inventory,
       stock_quantity: featuredProduct.stock_quantity
     };
@@ -187,7 +204,7 @@ export const FeaturedProducts: React.FC = () => {
           </h2>
           <p className="text-lg text-gray-600 max-w-2xl mx-auto">
             Las monturas más populares que nuestros clientes aman. 
-            Calidad garantizada y envío gratis en compras superiores a $200.000.
+            Calidad garantizada y envío gratuito en compras superiores a $200.000.
           </p>
         </div>
 
@@ -246,39 +263,15 @@ export const FeaturedProducts: React.FC = () => {
               </button>
 
               {/* Product Image */}
-              <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden mb-4 relative">
-                <img
-                  src={product.images?.[0]?.url || '/api/placeholder/300/300'}
+              <div className="rounded-lg overflow-hidden mb-4 relative">
+                <LazyImage
+                  src={product.images?.[0]?.url || '/placeholder-product.jpg'}
                   alt={product.images?.[0]?.alt_text || product.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-full group-hover:scale-105 transition-transform duration-300"
+                  responsive="catalogGrid"
+                  aspectRatio="square"
                 />
                 
-                {/* Hover Overlay */}
-                <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-300 flex items-center justify-center">
-                  <div className="transform translate-y-4 group-hover:translate-y-0 opacity-0 group-hover:opacity-100 transition-all duration-300 flex gap-2">
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/product/${product.id}`);
-                      }}
-                      className="bg-white text-gray-900 px-3 py-2 rounded-full font-semibold hover:bg-primary-600 hover:text-white transition-colors duration-200 flex items-center gap-2"
-                    >
-                      <EyeIcon className="h-4 w-4" />
-                      Ver
-                    </button>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleAddToCart(product);
-                      }}
-                      disabled={isLoading}
-                      className="bg-primary-600 text-white px-3 py-2 rounded-full font-semibold hover:bg-primary-700 disabled:opacity-50 transition-colors duration-200 flex items-center gap-2"
-                    >
-                      <ShoppingCartIcon className="h-4 w-4" />
-                      Agregar
-                    </button>
-                  </div>
-                </div>
               </div>
 
               {/* Product Info */}
@@ -303,11 +296,11 @@ export const FeaturedProducts: React.FC = () => {
                 {/* Price */}
                 <div className="flex items-center gap-2">
                   <span className="text-lg font-bold text-gray-900">
-                    {formatPrice(product.sale_price_cents || product.price_cents)}
+                    {formatPrice(product.sale_price_cents ? product.sale_price_cents / 100 : product.price)}
                   </span>
                   {product.sale_price_cents && (
                     <span className="text-sm text-gray-500 line-through">
-                      {formatPrice(product.price_cents)}
+                      {formatPrice(product.price)}
                     </span>
                   )}
                 </div>

@@ -270,20 +270,30 @@ const CheckoutPage: React.FC = () => {
                   {items.slice(0, 3).map((item) => (
                     <div key={`${item.product.id}-${item.addedAt}`} className="flex items-center gap-3">
                       <img
-                        src={item.product.product_images?.[0]?.image_url || '/api/placeholder/150/150'}
+                        src={item.product.product_images?.[0]?.thumbnail_url || item.product.product_images?.[0]?.url || item.product.product_images?.[0]?.image_url || '/placeholder-product.jpg'}
                         alt={item.product.name}
                         className="w-12 h-12 object-cover rounded border"
+                        onError={(e) => {
+                          e.currentTarget.src = '/placeholder-product.jpg'
+                        }}
                       />
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-gray-900 text-sm truncate">
                           {item.product.name}
                         </p>
-                        <p className="text-xs text-gray-600">
-                          {item.product.brands?.name || (typeof item.product.brand === 'string' ? item.product.brand : item.product.brand?.name) || 'Sin marca'} • Cant: {item.quantity}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs text-gray-600">
+                            {item.product.brands?.name || (typeof item.product.brand === 'string' ? item.product.brand : item.product.brand?.name) || 'Sin marca'} • Cant: {item.quantity}
+                          </p>
+                          {(item as any).landingPagePrice && (
+                            <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">
+                              Precio especial
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <p className="text-sm font-medium text-gray-900">
-                        ${((item.product.sale_price_cents || item.product.price_cents) * item.quantity / 100).toLocaleString('es-CO')}
+                        ${(((item as any).landingPagePrice || item.product.sale_price_cents || item.product.price_cents) * item.quantity / 100).toLocaleString('es-CO')}
                       </p>
                     </div>
                   ))}

@@ -35,8 +35,8 @@ export {
   productAdminService,
   ProductCacheService,
   productCacheService,
-  SiigoProductSyncService,
-  siigoProductSyncService,
+  // SiigoProductSyncService, // DISABLED: Edge Functions handle sync
+  // siigoProductSyncService, // DISABLED: Edge Functions handle sync
   ProductQueryBuilder,
   ProductServiceUtils,
   createProductServices
@@ -56,9 +56,9 @@ export type {
   ProductCreateData,
   CacheConfiguration,
   CacheStats,
-  SiigoSyncResult,
-  SiigoProductData,
-  SyncConfiguration,
+  // SiigoSyncResult, // DISABLED: Edge Functions handle sync
+  // SiigoProductData, // DISABLED: Edge Functions handle sync
+  // SyncConfiguration, // DISABLED: Edge Functions handle sync
   QueryBuilderOptions,
   SortOption,
   FilterGroup,

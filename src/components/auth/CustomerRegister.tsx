@@ -21,11 +21,13 @@ import type { CreateProfileData } from '../../services/UserService'
 interface CustomerRegisterProps {
   onClose?: () => void
   redirectTo?: string
+  onModeChange?: (mode: 'login' | 'forgot-password') => void
 }
 
 const CustomerRegister: React.FC<CustomerRegisterProps> = ({ 
   onClose, 
-  redirectTo 
+  redirectTo,
+  onModeChange
 }) => {
   const navigate = useNavigate()
   const { signUp, isLoading, error, clearError, isAuthenticated } = useUserStore()
@@ -150,10 +152,15 @@ const CustomerRegister: React.FC<CustomerRegisterProps> = ({
         navigate(destination, { replace: true })
         onClose?.()
       } else {
-        toast.error('Error al crear la cuenta')
-        setErrors({
-          general: 'Error al crear la cuenta. Intenta nuevamente.'
-        })
+        // Wait a bit for the error to be set in the store
+        setTimeout(() => {
+          const currentError = useUserStore.getState().error
+          const errorMessage = currentError || 'Error al crear la cuenta. Intenta nuevamente.'
+          toast.error(errorMessage)
+          setErrors({
+            general: errorMessage
+          })
+        }, 100)
       }
     } catch (error) {
       console.error('Registration error:', error)
@@ -557,12 +564,22 @@ const CustomerRegister: React.FC<CustomerRegisterProps> = ({
         <div className="text-center">
           <p className="text-sm text-gray-600">
             ¿Ya tienes cuenta?{' '}
-            <Link
-              to="/auth/login"
-              className="text-blue-600 hover:text-blue-700 font-medium"
-            >
-              Inicia sesión aquí
-            </Link>
+            {onModeChange ? (
+              <button
+                type="button"
+                onClick={() => onModeChange('login')}
+                className="text-blue-600 hover:text-blue-700 font-medium"
+              >
+                Inicia sesión aquí
+              </button>
+            ) : (
+              <Link
+                to="/auth/login"
+                className="text-blue-600 hover:text-blue-700 font-medium"
+              >
+                Inicia sesión aquí
+              </Link>
+            )}
           </p>
         </div>
       </form>

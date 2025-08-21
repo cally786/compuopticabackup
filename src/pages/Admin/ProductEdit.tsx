@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast'
 import {
   ArrowLeftIcon,
   PhotoIcon,
+  VideoCameraIcon,
   XMarkIcon,
   PlusIcon,
   CloudArrowUpIcon,
@@ -11,16 +12,19 @@ import {
   ExclamationTriangleIcon,
   EyeIcon,
   RectangleGroupIcon,
-  PencilIcon
+  PencilIcon,
+  PlayIcon
 } from '@heroicons/react/24/outline'
 import { productService } from '../../services/ProductService'
 import { productVariantService } from '../../services/ProductVariantService'
 import { imageUploadService } from '../../services/ImageUploadService'
+import { videoUploadService } from '../../services/VideoUploadService'
 import { categoryService, brandService, supabase } from '../../services'
 import type { ProductWithRelations } from '../../services/supabase'
 import type { ProductRow, VariantType } from '../../types/database-products'
 import { generateVariantDescription } from '../../utils/productDisplay'
 import AdminImageGrid from '../../components/Admin/AdminImageGrid'
+import { ProductMediaGallery } from '../../components/features/ProductMediaGallery'
 import {
   EYEWEAR_COLORS,
   EYEWEAR_SIZES,
@@ -35,6 +39,7 @@ import MaterialSelector from '../../components/Admin/MaterialSelector'
 import CreateVariantModal from '../../components/Admin/CreateVariantModal'
 import ProductSelectorModal from '../../components/Admin/ProductSelectorModal'
 import SharedImageSelector from '../../components/Admin/SharedImageSelector'
+import { MediaUploader, type MediaFile } from '../../components/ui/ImageUploader'
 
 interface ProductForm {
   technical_name: string
@@ -43,6 +48,7 @@ interface ProductForm {
   short_description: string
   price_cents: number
   sale_price_cents: number | null
+  landing_page_price_cents: number | null
   brand: string
   brand_id: string | null
   category: string
@@ -55,6 +61,8 @@ interface ProductForm {
   variant_type: VariantType
   variant_attributes: Record<string, any>
   variant_parent_id: string | null
+  offer_type: 'normal' | 'special'
+  special_offer_text: string | null
 }
 
 const ProductEdit: React.FC = () => {
@@ -70,6 +78,7 @@ const ProductEdit: React.FC = () => {
     short_description: '',
     price_cents: 0,
     sale_price_cents: null,
+    landing_page_price_cents: null,
     brand: '',
     brand_id: null,
     category: '',
@@ -81,10 +90,13 @@ const ProductEdit: React.FC = () => {
     stock_quantity: 0,
     variant_type: 'standalone',
     variant_attributes: {},
-    variant_parent_id: null
+    variant_parent_id: null,
+    offer_type: 'normal',
+    special_offer_text: null
   })
-  const [imageFiles, setImageFiles] = useState<File[]>([])
+  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([])
   const [uploading, setUploading] = useState(false)
+  const [productVideos, setProductVideos] = useState<any[]>([])
   
   // Variant-related states
   const [variants, setVariants] = useState<ProductRow[]>([])
@@ -156,6 +168,7 @@ const ProductEdit: React.FC = () => {
           short_description: productData.short_description || '',
           price_cents: productData.price_cents,
           sale_price_cents: productData.sale_price_cents,
+          landing_page_price_cents: (productData as any).landing_page_price_cents,
           brand: productData.brand?.name || '',
           brand_id: productData.brand_id || null,
           category: productData.category?.name || '',
@@ -170,11 +183,16 @@ const ProductEdit: React.FC = () => {
             ...attributes,
             material_composition: materialComposition
           },
-          variant_parent_id: productData.variant_parent_id || null
+          variant_parent_id: productData.variant_parent_id || null,
+          offer_type: (productData as any).offer_type || 'normal',
+          special_offer_text: (productData as any).special_offer_text || null
         })
 
         // Load variant-related data
         await loadVariantData(productData)
+        
+        // Load product videos
+        await loadProductVideos(productData.id)
         
         // Check modification restrictions
         await checkModificationRestrictions(productData.id)
@@ -241,6 +259,48 @@ const ProductEdit: React.FC = () => {
       }
     } catch (error) {
       console.error('Error loading variant data:', error)
+    }
+  }
+
+  // Load product videos
+  const loadProductVideos = async (productId: string) => {
+    try {
+      const { data: videos, error } = await supabase
+        .from('product_videos')
+        .select('*')
+        .eq('product_id', productId)
+        .eq('is_active', true)
+        .order('display_order', { ascending: true })
+
+      if (!error && videos) {
+        setProductVideos(videos)
+      }
+    } catch (error) {
+      console.error('Error loading product videos:', error)
+    }
+  }
+
+  // Handle video deletion
+  const handleVideoDeleted = async (videoId: string) => {
+    const confirmDelete = confirm('¿Estás seguro de que deseas eliminar este video? Esta acción no se puede deshacer.')
+    
+    if (!confirmDelete) return
+
+    try {
+      const result = await videoUploadService.deleteVideo(videoId)
+      
+      if (result.error) {
+        toast.error(`Error al eliminar video: ${result.error.message}`)
+        return
+      }
+
+      // Remove video from local state
+      setProductVideos(prev => prev.filter(video => video.id !== videoId))
+      toast.success('Video eliminado correctamente')
+
+    } catch (error) {
+      console.error('Error deleting video:', error)
+      toast.error('Error al eliminar el video')
     }
   }
 
@@ -320,7 +380,10 @@ const ProductEdit: React.FC = () => {
         // No need to update product type manually - the service handles it automatically
         
         // Force page reload to ensure all data is fresh from database
-        toast.info('Recargando página para mostrar cambios...')
+        toast('Recargando página para mostrar cambios...', {
+          icon: '🔄',
+          duration: 1500
+        })
         setTimeout(() => {
           window.location.reload()
         }, 1500)
@@ -497,13 +560,8 @@ const ProductEdit: React.FC = () => {
     }))
   }
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || [])
-    setImageFiles(prev => [...prev, ...files])
-  }
-
-  const removeImage = (index: number) => {
-    setImageFiles(prev => prev.filter((_, i) => i !== index))
+  const handleMediaFilesChange = (files: MediaFile[]) => {
+    setMediaFiles(files)
   }
 
   // Handle image deleted callback from AdminImageGrid
@@ -537,6 +595,7 @@ const ProductEdit: React.FC = () => {
         short_description: formData.short_description,
         price_cents: formData.price_cents,
         sale_price_cents: formData.sale_price_cents || null,
+        landing_page_price_cents: formData.landing_page_price_cents || null,
         brand_id: formData.brand_id,
         category_id: formData.category_id,
         is_active: formData.is_active,
@@ -546,7 +605,9 @@ const ProductEdit: React.FC = () => {
         stock_quantity: formData.track_inventory ? formData.stock_quantity : null,
         variant_type: formData.variant_type,
         variant_attributes: formData.variant_attributes,
-        variant_parent_id: formData.variant_parent_id
+        variant_parent_id: formData.variant_parent_id,
+        offer_type: formData.offer_type,
+        special_offer_text: formData.special_offer_text
       }
 
       const result = await productService.updateProduct(id, updateData)
@@ -603,39 +664,101 @@ const ProductEdit: React.FC = () => {
         }
       }
 
-      // Process image uploads if there are new images
-      if (imageFiles.length > 0) {
+      // Process media uploads if there are new files
+      if (mediaFiles.length > 0) {
         setUploading(true)
         try {
-          const uploadResult = await imageUploadService.uploadProductImages(
-            id,
-            imageFiles,
-            {
-              colorGroup: formData.variant_attributes.color || undefined,
-              familyId: product.variant_parent_id || product.id,
-              sharingStrategy: product.variant_type === 'variant' ? 'by_color' : 'none',
-              // 🔐 CONSTRAINT: Only parent/standalone products can have catalog images
-              isCatalogImage: product.variant_type !== 'variant'
-            }
-          )
+          // Separate images and videos
+          const imageFiles = mediaFiles.filter(f => f.mediaType === 'image').map(f => f.file)
+          const videoFiles = mediaFiles.filter(f => f.mediaType === 'video')
+          
+          // Upload images first
+          if (imageFiles.length > 0) {
+            const uploadResult = await imageUploadService.uploadProductImages(
+              id,
+              imageFiles,
+              {
+                colorGroup: formData.variant_attributes.color || undefined,
+                familyId: product.variant_parent_id || product.id,
+                sharingStrategy: product.variant_type === 'variant' ? 'by_color' : 'none',
+                isCatalogImage: product.variant_type !== 'variant'
+              }
+            )
 
-          if (uploadResult.error) {
-            toast.error(`Error al subir imágenes: ${uploadResult.error.message}`)
-          } else {
-            // 🚀 SUCCESS: Clear uploaded files and refresh product data
-            setImageFiles([])
-            
-            // Refetch product data to show new images
-            const refreshedProduct = await productService.getProductById(id)
-            if (!refreshedProduct.error && refreshedProduct.data) {
-              setProduct(refreshedProduct.data)
+            if (uploadResult.error) {
+              toast.error(`Error al subir imágenes: ${uploadResult.error.message}`)
             }
-            
-            toast.success(`Producto actualizado con ${imageFiles.length} imágenes nuevas`)
           }
+          
+          // Upload videos individually to handle trim data
+          if (videoFiles.length > 0) {
+            let uploadedVideos = 0
+            let hasErrors = false
+
+            for (let i = 0; i < videoFiles.length; i++) {
+              const videoFile = videoFiles[i]
+              
+              try {
+                const uploadResult = await videoUploadService.uploadSingleProductVideo(
+                  id,
+                  videoFile.file,
+                  {
+                    colorGroup: formData.variant_attributes.color || undefined,
+                    familyId: product.variant_parent_id || product.id,
+                    sharingStrategy: product.variant_type === 'variant' ? 'shared_color' : 'unique',
+                    isCatalogVideo: product.variant_type !== 'variant',
+                    displayOrder: i,
+                    // Include trim information if available
+                    trimStart: videoFile.trimStart,
+                    trimEnd: videoFile.trimEnd,
+                    originalDuration: videoFile.originalDuration || videoFile.duration,
+                    // Include crop information if available
+                    cropX: videoFile.cropX,
+                    cropY: videoFile.cropY,
+                    cropWidth: videoFile.cropWidth,
+                    cropHeight: videoFile.cropHeight,
+                    originalVideoWidth: videoFile.originalWidth,
+                    originalVideoHeight: videoFile.originalHeight
+                  }
+                )
+
+                if (uploadResult.error) {
+                  toast.error(`Error al subir video ${videoFile.name}: ${uploadResult.error.message}`)
+                  hasErrors = true
+                } else {
+                  uploadedVideos++
+                }
+              } catch (error) {
+                toast.error(`Error inesperado al subir video ${videoFile.name}`)
+                hasErrors = true
+              }
+            }
+
+            if (uploadedVideos > 0) {
+              toast.success(`${uploadedVideos} videos subidos correctamente`)
+            }
+            if (hasErrors && uploadedVideos === 0) {
+              toast.error('No se pudieron subir los videos')
+            }
+          }
+          
+          // Clear uploaded files and refresh product data
+          setMediaFiles([])
+          
+          const refreshedProduct = await productService.getProductById(id)
+          if (!refreshedProduct.error && refreshedProduct.data) {
+            setProduct(refreshedProduct.data)
+          }
+          
+          // Reload videos after upload
+          await loadProductVideos(id)
+          
+          const totalFiles = imageFiles.length + videoFiles.length
+          toast.success(`Producto actualizado con ${totalFiles} archivos`)
+          
         } catch (error) {
-          toast.error('Error al procesar las imágenes')
-          console.error('Image upload error:', error)
+          toast.error('Error al procesar los archivos')
+          console.error('Media upload error:', error)
         } finally {
           setUploading(false)
         }
@@ -1076,7 +1199,7 @@ const ProductEdit: React.FC = () => {
                 Precios
               </h3>
               
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Precio Regular *
@@ -1093,6 +1216,7 @@ const ProductEdit: React.FC = () => {
                       required
                     />
                   </div>
+                  <p className="text-xs text-gray-500 mt-1">Precio base del producto</p>
                 </div>
 
                 <div>
@@ -1113,6 +1237,116 @@ const ProductEdit: React.FC = () => {
                       step="0.01"
                       placeholder="Opcional"
                     />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Para el catálogo general</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Precio Landing Page
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
+                    <input
+                      type="number"
+                      value={formData.landing_page_price_cents ? formData.landing_page_price_cents / 100 : ''}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        handleInputChange('landing_page_price_cents', value ? Math.round(parseFloat(value) * 100) : null)
+                      }}
+                      className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                      min="0"
+                      step="0.01"
+                      placeholder="Opcional"
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Precio especial para LP</p>
+                </div>
+              </div>
+
+              {/* Offer Settings */}
+              <div className="mt-6 pt-6 border-t border-gray-200">
+                <h4 className="text-md font-medium text-gray-900 mb-4">Configuración de Ofertas</h4>
+                
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Tipo de Oferta
+                    </label>
+                    <select
+                      value={formData.offer_type}
+                      onChange={(e) => handleInputChange('offer_type', e.target.value as 'normal' | 'special')}
+                      className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                      <option value="normal">Oferta Normal</option>
+                      <option value="special">Oferta Especial</option>
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Las ofertas especiales permiten personalizar el mensaje que se muestra en las landing pages
+                    </p>
+                  </div>
+
+                  {formData.offer_type === 'special' && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Texto de Oferta Especial
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.special_offer_text || ''}
+                        onChange={(e) => handleInputChange('special_offer_text', e.target.value || null)}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        placeholder="Ej: Precio especial - Últimas unidades"
+                        maxLength={100}
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        Este texto se mostrará en las landing pages en lugar del porcentaje de descuento
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Preview */}
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+                    <h5 className="text-sm font-medium text-gray-900 mb-1">Vista Previa en Landing Pages:</h5>
+                    <div className="text-sm text-gray-600">
+                      {formData.offer_type === 'special' && formData.special_offer_text ? (
+                        <div className="space-y-1">
+                          <span className="inline-block bg-emerald-50 text-emerald-700 px-2 py-1 rounded text-xs">
+                            {formData.special_offer_text}
+                          </span>
+                          {formData.landing_page_price_cents && (
+                            <div className="text-xs text-gray-500">
+                              Precio LP: ${(formData.landing_page_price_cents / 100).toLocaleString('es-CO')} 
+                              {formData.landing_page_price_cents < formData.price_cents && (
+                                <span className="ml-1 text-emerald-600">
+                                  (ahorra {Math.round(((formData.price_cents - formData.landing_page_price_cents) / formData.price_cents) * 100)}%)
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : formData.landing_page_price_cents && formData.landing_page_price_cents < formData.price_cents ? (
+                        <div className="space-y-1">
+                          <span className="inline-block bg-emerald-50 text-emerald-700 px-2 py-1 rounded text-xs">
+                            Ahorra {Math.round(((formData.price_cents - formData.landing_page_price_cents) / formData.price_cents) * 100)}%
+                          </span>
+                          <div className="text-xs text-gray-500">
+                            Precio LP: ${(formData.landing_page_price_cents / 100).toLocaleString('es-CO')}
+                          </div>
+                        </div>
+                      ) : formData.sale_price_cents && formData.sale_price_cents < formData.price_cents ? (
+                        <div className="space-y-1">
+                          <span className="inline-block bg-blue-50 text-blue-700 px-2 py-1 rounded text-xs">
+                            Ahorra {Math.round(((formData.price_cents - formData.sale_price_cents) / formData.price_cents) * 100)}% (precio catálogo)
+                          </span>
+                          <div className="text-xs text-gray-500">
+                            Precio oferta: ${(formData.sale_price_cents / 100).toLocaleString('es-CO')}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-gray-400 italic">No hay oferta configurada para LP</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1405,33 +1639,31 @@ const ProductEdit: React.FC = () => {
               </div>
             </div>
 
-            {/* Product Images */}
+            {/* Product Media */}
             <div className="bg-white rounded-lg shadow p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                Imágenes del Producto
-              </h3>
-              
-              
-              {/* Upload New Images */}
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-4">
-                <div className="text-center">
-                  <CloudArrowUpIcon className="h-12 w-12 text-gray-400 mx-auto mb-2" />
-                  <label className="cursor-pointer">
-                    <span className="text-sm font-medium text-blue-600 hover:text-blue-500">
-                      Subir nuevas imágenes
-                    </span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleImageUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  <p className="text-xs text-gray-500 mt-1">
-                    PNG, JPG, WEBP hasta 10MB cada una
-                  </p>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Contenido Multimedia
+                </h3>
+                <div className="flex items-center space-x-2 text-sm text-gray-500">
+                  <PhotoIcon className="h-4 w-4" />
+                  <span>Imágenes</span>
+                  <VideoCameraIcon className="h-4 w-4 ml-2" />
+                  <span>Videos</span>
                 </div>
+              </div>
+              
+              {/* Media Uploader */}
+              <div className="mb-4">
+                <MediaUploader
+                  allowVideos={true}
+                  maxFiles={15}
+                  maxSize={10 * 1024 * 1024} // 10MB for images
+                  maxVideoSize={50 * 1024 * 1024} // 50MB for videos
+                  onFilesChange={handleMediaFilesChange}
+                  existingFiles={mediaFiles}
+                  className="mb-4"
+                />
               </div>
 
               {/* Shared Images Selector */}
@@ -1463,53 +1695,117 @@ const ProductEdit: React.FC = () => {
                   </p>
                 </div>
               )}
-              
-              {/* Preview New Images */}
-              {imageFiles.length > 0 && (
+
+              {/* Existing Videos */}
+              {productVideos && productVideos.length > 0 && (
                 <div className="mt-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-sm font-medium text-gray-700">Nuevas imágenes ({imageFiles.length})</h4>
-                    {uploading && (
-                      <div className="flex items-center text-blue-600">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
-                        <span className="text-xs">Subiendo...</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {imageFiles.map((file, index) => (
-                      <div key={index} className="relative group">
-                        <img
-                          src={URL.createObjectURL(file)}
-                          alt={`Nueva imagen ${index + 1}`}
-                          className={`w-full h-24 object-cover rounded-md border ${uploading ? 'opacity-50' : ''}`}
+                  <h4 className="text-sm font-medium text-gray-700 mb-2">
+                    Videos existentes ({productVideos.length})
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2">
+                    {productVideos.map((video) => (
+                      <div key={video.id} className="relative bg-gray-100 rounded-lg overflow-hidden aspect-video group">
+                        <video
+                          src={video.url}
+                          poster={video.thumbnail_url || video.poster_url || undefined}
+                          className="w-full h-full object-cover"
+                          controls={false}
                         />
-                        {!uploading && (
-                          <div className="absolute inset-0 bg-black bg-opacity-50 opacity-0 group-hover:opacity-100 transition-opacity rounded-md flex items-center justify-center">
-                            <button 
-                              onClick={() => removeImage(index)}
-                              className="text-white hover:text-red-300"
-                            >
-                              <XMarkIcon className="h-5 w-5" />
-                            </button>
-                          </div>
-                        )}
-                        <div className="absolute bottom-1 left-1 bg-black bg-opacity-75 text-white text-xs px-1 rounded">
-                          {(file.size / 1024 / 1024).toFixed(1)}MB
+                        <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-25">
+                          <PlayIcon className="w-6 h-6 text-white" />
                         </div>
-                        {uploading && (
-                          <div className="absolute inset-0 bg-blue-500 bg-opacity-20 rounded-md flex items-center justify-center">
-                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-white"></div>
-                          </div>
-                        )}
+                        
+                        {/* Duration indicator */}
+                        <div className="absolute bottom-1 right-1 bg-black bg-opacity-75 text-white text-xs px-1 py-0.5 rounded">
+                          {video.duration_seconds ? Math.floor(video.duration_seconds / 60) + ':' + String(Math.floor(video.duration_seconds % 60)).padStart(2, '0') : '--:--'}
+                          {video.trim_start_seconds !== null && video.trim_end_seconds !== null && (
+                            <span className="ml-1 text-yellow-300">⏱️</span>
+                          )}
+                          {video.crop_x !== null && video.crop_y !== null && video.crop_width !== null && video.crop_height !== null && (
+                            <span className="ml-1 text-blue-300">🎞️</span>
+                          )}
+                        </div>
+                        
+                        {/* Video type indicator */}
+                        <div className="absolute top-1 left-1 bg-blue-600 text-white text-xs px-1 py-0.5 rounded">
+                          🎥
+                        </div>
+
+                        {/* Delete button */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleVideoDeleted(video.id)
+                          }}
+                          className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
+                          title="Eliminar video"
+                        >
+                          <XMarkIcon className="h-3 w-3" />
+                        </button>
+
+                        {/* Video info on hover */}
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black to-transparent p-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <p className="text-white text-xs truncate">
+                            {video.alt_text || `Video ${video.video_type || 'showcase'}`}
+                          </p>
+                          {video.trim_start_seconds !== null && video.trim_end_seconds !== null && (
+                            <p className="text-yellow-300 text-xs">
+                              ⏱️ Tiempo: {video.trim_start_seconds?.toFixed(1)}s - {video.trim_end_seconds?.toFixed(1)}s
+                            </p>
+                          )}
+                          {video.crop_x !== null && video.crop_y !== null && video.crop_width !== null && video.crop_height !== null && (
+                            <p className="text-blue-300 text-xs">
+                              🎞️ Dimensiones: {video.crop_width}×{video.crop_height}px desde ({video.crop_x},{video.crop_y})
+                            </p>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
                   <p className="text-xs text-gray-500 mt-2">
-                    💡 Las imágenes se subirán automáticamente al guardar el producto.
+                    🎥 Videos actuales del producto. Pasa el cursor sobre un video para <strong>eliminarlo (🗑️)</strong>. Indicadores: ⏱️ recorte temporal, 🎞️ recorte dimensional.
                   </p>
                 </div>
               )}
+
+              {/* Combined Media Gallery Preview */}
+              {((product?.product_images && product.product_images.length > 0) || (productVideos && productVideos.length > 0)) && (
+                <div className="mt-6 pt-4 border-t border-gray-200">
+                  <h4 className="text-sm font-medium text-gray-700 mb-3">
+                    Vista previa de galería completa
+                  </h4>
+                  <div className="max-w-sm">
+                    <ProductMediaGallery
+                      images={product?.product_images || []}
+                      videos={productVideos}
+                      productName={product?.commercial_name || product?.name || 'Producto'}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-2">
+                    Esta es la vista que verán los clientes en la página del producto.
+                  </p>
+                </div>
+              )}
+              
+              {/* Upload Status */}
+              {uploading && (
+                <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-md">
+                  <div className="flex items-center">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
+                    <span className="text-sm text-blue-800">Subiendo contenido multimedia...</span>
+                  </div>
+                </div>
+              )}
+              
+              {/* Info */}
+              <div className="mt-4 p-3 bg-gray-50 border border-gray-200 rounded-md">
+                <p className="text-xs text-gray-600">
+                  💡 <strong>Archivos soportados:</strong><br/>
+                  • <strong>Imágenes:</strong> PNG, JPG, WebP hasta 10MB<br/>
+                  • <strong>Videos:</strong> MP4, WebM, MOV hasta 50MB<br/>
+                  • Los archivos se procesarán automáticamente al guardar el producto
+                </p>
+              </div>
             </div>
 
             {/* Actions */}

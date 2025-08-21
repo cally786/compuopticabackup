@@ -66,7 +66,7 @@ export const CartItem: React.FC<CartItemProps> = ({
     if (newQuantity === quantity || newQuantity < 1) return
 
     setIsUpdating(true)
-    const success = await updateQuantity(product.id, newQuantity)
+    const success = await updateQuantity(product.id, newQuantity, item.landingPagePrice)
     
     if (!success) {
       // Revert quantity if update failed
@@ -77,7 +77,12 @@ export const CartItem: React.FC<CartItemProps> = ({
   }
 
   const handleRemove = () => {
-    removeItem(product.id)
+    console.warn('🗑️ Trying to remove item:', {
+      productId: product.id,
+      landingPagePrice: item.landingPagePrice,
+      fullItem: item
+    })
+    removeItem(product.id, item.landingPagePrice)
   }
 
   const formatPrice = (cents: number) => {
@@ -90,17 +95,21 @@ export const CartItem: React.FC<CartItemProps> = ({
   }
 
   // Make sure we have valid prices (default to 0 if not available)
-  const currentPrice = product.sale_price_cents || product.price_cents || 0
-  const originalPrice = (product.sale_price_cents && product.price_cents) ? product.price_cents : null
+  // Priority: Landing Page Price > Sale Price > Regular Price
+  const currentPrice = item.landingPagePrice || product.sale_price_cents || product.price_cents || 0
+  const originalPrice = (item.landingPagePrice || product.sale_price_cents) && product.price_cents ? product.price_cents : null
   const itemTotal = currentPrice * quantity
 
-  console.log('💰 Price calculation:', {
+  // Debug info for LP pricing
+  console.warn('💰 CartItem FULL DEBUG:', {
+    productName: product.name,
+    'item.landingPagePrice': item.landingPagePrice,
+    'typeof item.landingPagePrice': typeof item.landingPagePrice,
     sale_price_cents: product.sale_price_cents,
     price_cents: product.price_cents,
     currentPrice,
     originalPrice,
-    quantity,
-    itemTotal
+    fullItem: item
   })
 
   const isOutOfStock = product.track_inventory && (product.stock_quantity || 0) <= 0
@@ -174,13 +183,18 @@ export const CartItem: React.FC<CartItemProps> = ({
           )}
 
           {/* Price */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className={`font-semibold text-gray-900 ${compact ? 'text-sm' : 'text-base'}`}>
               {formatPrice(currentPrice)}
             </span>
             {originalPrice && (
               <span className={`text-gray-500 line-through ${compact ? 'text-xs' : 'text-sm'}`}>
                 {formatPrice(originalPrice)}
+              </span>
+            )}
+            {item.landingPagePrice && (
+              <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">
+                Precio especial
               </span>
             )}
           </div>

@@ -11,17 +11,18 @@ const getEnvVar = (key: string, defaultValue?: string): string => {
   }
 }
 
-const supabaseUrl = getEnvVar('VITE_SUPABASE_URL', 'https://vwcnljszwldodinycxvc.supabase.co')
-const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8')
+// Security: No fallbacks for production credentials - must be explicitly configured
+const supabaseUrl = getEnvVar('VITE_SUPABASE_URL')
+const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY')
 
 if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase environment variables')
 }
 
-console.log('🔥 SUPABASE CLIENT: Creating client with:')
-console.log('🔥 SUPABASE CLIENT: URL:', supabaseUrl)
-console.log('🔥 SUPABASE CLIENT: Anon Key length:', supabaseAnonKey?.length)
-console.log('🔥 SUPABASE CLIENT: Anon Key preview:', supabaseAnonKey?.substring(0, 20) + '...')
+// Security: Only log connection status in development, never expose keys
+if (import.meta.env?.DEV) {
+  console.log('🔥 SUPABASE CLIENT: Creating client connection...')
+}
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -32,6 +33,10 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   global: {
     headers: {
       'x-client-info': 'compuoptica-web@1.0.0'
+    },
+    fetch: (url, options = {}) => {
+      // Remove global timeout that was interfering with auth operations
+      return fetch(url, options)
     }
   },
   db: {
@@ -44,8 +49,10 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   }
 })
 
-console.log('🔥 SUPABASE CLIENT: Client created successfully')
-console.log('🔥 SUPABASE CLIENT: Client instance:', supabase)
+// Security: Only log connection status in development
+if (import.meta.env?.DEV) {
+  console.log('🔥 SUPABASE CLIENT: Client created successfully')
+}
 
 // Service Response Types
 export interface ServiceResponse<T> {

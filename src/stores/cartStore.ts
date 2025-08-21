@@ -23,6 +23,7 @@ export interface CartItem {
   product: ProductWithRelations
   quantity: number
   addedAt: string
+  landingPagePrice?: number | null // Precio específico de landing page si fue añadido desde LP
 }
 
 interface CartState {
@@ -33,9 +34,9 @@ interface CartState {
 }
 
 interface CartActions {
-  addItem: (product: ProductWithRelations, quantity?: number) => Promise<boolean>
-  removeItem: (productId: string) => void
-  updateQuantity: (productId: string, quantity: number) => Promise<boolean>
+  addItem: (product: ProductWithRelations, quantity?: number, landingPagePrice?: number | null) => Promise<boolean>
+  removeItem: (productId: string, landingPagePrice?: number | null) => void
+  updateQuantity: (productId: string, quantity: number, landingPagePrice?: number | null) => Promise<boolean>
   clearCart: () => void
   openCart: () => void
   closeCart: () => void
@@ -68,7 +69,17 @@ export const useCartStore = create<CartStore>()(
       error: null,
 
       // Actions
-      addItem: async (product: ProductWithRelations, quantity = 1) => {
+      addItem: async (product: ProductWithRelations, quantity = 1, landingPagePrice: number | null = null) => {
+        if (process.env.NODE_ENV === 'development') {
+          console.info('🛒 CartStore AddItem Debug:', {
+            productName: product.name,
+            quantity,
+            landingPagePrice,
+            sale_price_cents: product.sale_price_cents,
+            price_cents: product.price_cents
+          })
+        }
+        
         set({ isLoading: true, error: null })
 
         try {
@@ -91,16 +102,22 @@ export const useCartStore = create<CartStore>()(
             
             if (existingItemIndex >= 0) {
               const updatedItems = [...state.items]
-              updatedItems[existingItemIndex] = {
-                ...updatedItems[existingItemIndex],
-                quantity: updatedItems[existingItemIndex].quantity + quantity
-              }
+              const existingItem = updatedItems[existingItemIndex]
               
-              return {
-                items: updatedItems,
-                isOpen: true,
-                isLoading: false,
-                error: null
+              // Si el item existente tiene el mismo precio LP (o ambos no tienen), actualizar cantidad
+              // Si tienen precios LP diferentes, crear nuevo item
+              if (existingItem.landingPagePrice === landingPagePrice) {
+                updatedItems[existingItemIndex] = {
+                  ...existingItem,
+                  quantity: existingItem.quantity + quantity
+                }
+                
+                return {
+                  items: updatedItems,
+                  isOpen: true,
+                  isLoading: false,
+                  error: null
+                }
               }
             }
             
@@ -108,7 +125,8 @@ export const useCartStore = create<CartStore>()(
               items: [...state.items, { 
                 product, 
                 quantity,
-                addedAt: new Date().toISOString()
+                addedAt: new Date().toISOString(),
+                landingPagePrice
               }],
               isOpen: true,
               isLoading: false,
@@ -127,23 +145,47 @@ export const useCartStore = create<CartStore>()(
         }
       },
 
-      removeItem: (productId: string) => {
-        set((state) => ({
-          items: state.items.filter(item => item.product.id !== productId),
-          error: null
-        }))
+      removeItem: (productId: string, landingPagePrice: number | null = null) => {
+        console.warn('🗑️ removeItem called with:', { productId, landingPagePrice })
+        set((state) => {
+          const beforeLength = state.items.length
+          const filteredItems = state.items.filter(item => {
+            const isSameProduct = item.product.id === productId
+            const isSamePrice = (item.landingPagePrice || null) === (landingPagePrice || null)
+            const shouldRemove = isSameProduct && isSamePrice
+            console.warn('🔍 Checking item:', {
+              itemId: item.product.id,
+              itemLP: item.landingPagePrice,
+              searchId: productId,
+              searchLP: landingPagePrice,
+              isSameProduct,
+              isSamePrice,
+              shouldRemove
+            })
+            return !shouldRemove
+          })
+          console.warn('🗑️ Filter result:', { beforeLength, afterLength: filteredItems.length })
+          return {
+            items: filteredItems,
+            error: null
+          }
+        })
       },
 
-      updateQuantity: async (productId: string, quantity: number) => {
+      updateQuantity: async (productId: string, quantity: number, landingPagePrice: number | null = null) => {
         if (quantity <= 0) {
-          get().removeItem(productId)
+          get().removeItem(productId, landingPagePrice)
           return true
         }
 
         set({ isLoading: true, error: null })
 
         try {
-          const item = get().getItemById(productId)
+          const item = get().items.find(item => {
+            const isSameProduct = item.product.id === productId
+            const isSamePrice = (item.landingPagePrice || null) === (landingPagePrice || null)
+            return isSameProduct && isSamePrice
+          })
           if (!item) {
             set({ 
               error: 'Producto no encontrado en el carrito',
@@ -164,11 +206,11 @@ export const useCartStore = create<CartStore>()(
           }
 
           set((state) => ({
-            items: state.items.map(item =>
-              item.product.id === productId
-                ? { ...item, quantity }
-                : item
-            ),
+            items: state.items.map(item => {
+              const isSameProduct = item.product.id === productId
+              const isSamePrice = (item.landingPagePrice || null) === (landingPagePrice || null)
+              return (isSameProduct && isSamePrice) ? { ...item, quantity } : item
+            }),
             isLoading: false,
             error: null
           }))
@@ -274,7 +316,8 @@ export const useCartStore = create<CartStore>()(
 
       getSubtotal: () => {
         return get().items.reduce((total, item) => {
-          const price = item.product.sale_price_cents || item.product.price_cents
+          // Prioridad: Landing Page Price > Sale Price > Regular Price
+          const price = item.landingPagePrice || item.product.sale_price_cents || item.product.price_cents
           return total + (price * item.quantity)
         }, 0)
       },
@@ -297,10 +340,12 @@ export const useCartStore = create<CartStore>()(
     }),
     {
       name: 'compuoptica-cart',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({ 
         items: state.items.map(item => ({
-          ...item,
+          quantity: item.quantity,
+          addedAt: item.addedAt,
+          landingPagePrice: item.landingPagePrice, // Persistir precio LP
           // Only persist essential product data to avoid stale information
           product: {
             id: item.product.id,
@@ -312,7 +357,7 @@ export const useCartStore = create<CartStore>()(
             category: item.product.category,
             brands: item.product.brands,
             categories: item.product.categories,
-            product_images: item.product.product_images.slice(0, 1), // Only first image
+            product_images: item.product.product_images?.slice(0, 1) || [], // Only first image, safe access
             track_inventory: item.product.track_inventory,
             stock_quantity: item.product.stock_quantity
           }

@@ -2,6 +2,7 @@
 export { default as CustomerLogin } from './CustomerLogin'
 export { default as CustomerRegister } from './CustomerRegister'
 export { default as ForgotPassword } from './ForgotPassword'
+export { default as ResetPassword } from './ResetPassword'
 export { default as AuthModal } from './AuthModal'
 
 // Types

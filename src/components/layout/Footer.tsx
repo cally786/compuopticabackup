@@ -41,11 +41,8 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Brand Section */}
           <div className="lg:col-span-1">
-            <div className="flex items-center space-x-2 mb-4">
-              <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center">
-                <span className="text-white font-bold text-sm">CO</span>
-              </div>
-              <span className="text-xl font-bold">{APP_CONFIG.name}</span>
+            <div className="flex items-center justify-center lg:justify-start space-x-3 mb-4">
+              <span className="text-2xl font-bold tracking-wide">LUNARA</span>
             </div>
             <p className="text-gray-400 text-sm mb-6">
               {APP_CONFIG.description}. Encuentra tu estilo perfecto con nuestra tecnología de prueba virtual gratuita.

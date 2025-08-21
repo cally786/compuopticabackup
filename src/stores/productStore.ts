@@ -51,6 +51,7 @@ interface ProductActions {
   loadProducts: (resetPage?: boolean) => Promise<void>
   loadFeaturedProducts: (limit?: number) => Promise<void>
   loadProduct: (identifier: string, bySlug?: boolean) => Promise<void>
+  loadProductByLandingPageToken: (token: string) => Promise<void>
   loadRelatedProducts: (productId: string, limit?: number) => Promise<void>
   
   // Filter and search operations
@@ -240,6 +241,39 @@ export const useProductStore = create<ProductStore>()(
           console.error('Error loading product:', error)
           set({
             error: 'Error al cargar producto',
+            isLoadingProduct: false
+          })
+        }
+      },
+
+      loadProductByLandingPageToken: async (token: string) => {
+        set({ isLoadingProduct: true, error: null, currentProduct: null })
+
+        try {
+          const result = await productService.getProductByLandingPageToken(token)
+
+          if (!result.success) {
+            set({
+              error: result.error?.message || 'Landing page no encontrada',
+              isLoadingProduct: false
+            })
+            return
+          }
+
+          set({
+            currentProduct: result.data,
+            isLoadingProduct: false,
+            error: null
+          })
+
+          // Track product view
+          if (result.data) {
+            await get().trackProductView(result.data.id)
+          }
+        } catch (error) {
+          console.error('Error loading product by landing page token:', error)
+          set({
+            error: 'Error al cargar landing page',
             isLoadingProduct: false
           })
         }

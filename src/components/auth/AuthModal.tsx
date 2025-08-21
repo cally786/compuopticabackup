@@ -116,6 +116,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
                 <CustomerLogin 
                   onClose={handleClose}
                   redirectTo={redirectTo}
+                  onModeChange={handleModeChange}
                 />
                 
                 {/* Mode switches */}
@@ -146,6 +147,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
                 <CustomerRegister 
                   onClose={handleClose}
                   redirectTo={redirectTo}
+                  onModeChange={handleModeChange}
                 />
                 
                 {/* Mode switches */}
@@ -165,7 +167,10 @@ const AuthModal: React.FC<AuthModalProps> = ({
             {/* Forgot Password Mode */}
             {mode === 'forgot-password' && (
               <div>
-                <ForgotPassword onClose={handleClose} />
+                <ForgotPassword 
+                  onClose={handleClose} 
+                  onModeChange={handleModeChange}
+                />
                 
                 {/* Mode switches */}
                 <div className="mt-6 pt-6 border-t border-gray-200 space-y-3">

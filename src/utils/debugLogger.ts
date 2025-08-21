@@ -103,8 +103,8 @@ class DebugLogger {
   }
 }
 
-// Solo en desarrollo
-export const debugLogger = import.meta.env.DEV ? new DebugLogger() : null;
+// DESACTIVADO: Debug logger que causa errores WebSocket
+export const debugLogger = null; // import.meta.env.DEV ? new DebugLogger() : null;
 
 // Helper para reemplazar console.log fácilmente
 export function dockerLog(level: 'log' | 'info' | 'warn' | 'error' | 'debug' | 'performance', message: string, data?: any) {

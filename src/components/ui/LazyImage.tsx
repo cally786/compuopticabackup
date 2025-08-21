@@ -20,7 +20,7 @@ const LazyImage: React.FC<LazyImageProps> = ({
   src,
   alt,
   className = '',
-  placeholder = '/api/placeholder/400/400',
+  placeholder = '/placeholder-product.jpg',
   onLoad,
   onError,
   responsive,
@@ -53,7 +53,7 @@ const LazyImage: React.FC<LazyImageProps> = ({
       },
       {
         threshold: 0.1,
-        rootMargin: '50px',
+        rootMargin: '200px',
       }
     )
 
@@ -74,6 +74,8 @@ const LazyImage: React.FC<LazyImageProps> = ({
     onError?.()
   }
 
+  const showPlaceholder = (!isInView || !isLoaded) && !hasError
+
   return (
     <div 
       ref={imgRef} 
@@ -83,7 +85,7 @@ const LazyImage: React.FC<LazyImageProps> = ({
       }}
     >
       {/* Placeholder/Loading State */}
-      {(!isInView || !isLoaded) && !hasError && (
+      {showPlaceholder && (
         <div className="absolute inset-0 bg-gray-100 animate-pulse flex items-center justify-center">
           <div className="w-8 h-8 border-2 border-gray-300 border-t-blue-600 rounded-full animate-spin"></div>
         </div>

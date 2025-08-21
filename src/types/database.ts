@@ -18,6 +18,7 @@ export type {
   Category,
   Product,
   ProductImage,
+  ProductVideo,
   Order,
   OrderItem,
   UserProfile,
@@ -26,12 +27,14 @@ export type {
   BrandInsert,
   CategoryInsert,
   ProductInsert,
+  ProductVideoInsert,
   OrderInsert,
   UserProfileInsert,
   // Update types
   BrandUpdate,
   CategoryUpdate,
   ProductUpdate,
+  ProductVideoUpdate,
   OrderUpdate,
   UserProfileUpdate
 } from './database-schema'

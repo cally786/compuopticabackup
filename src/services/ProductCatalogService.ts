@@ -36,12 +36,33 @@ export interface CatalogFilters {
 }
 
 export class ProductCatalogService extends BaseService {
-  private edgeFunctionUrl: string
+  private edgeFunctionUrl: string | null = null
 
   constructor() {
     super(supabase)
-    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL', 'https://vwcnljszwldodinycxvc.supabase.co')
-    this.edgeFunctionUrl = `${supabaseUrl}/functions/v1/catalog-optimized`
+    // Initialize URL lazily to avoid env var timing issues
+    this.initializeUrl()
+  }
+
+  private initializeUrl() {
+    try {
+      const supabaseUrl = getEnvVar('VITE_SUPABASE_URL')
+      if (supabaseUrl) {
+        this.edgeFunctionUrl = `${supabaseUrl}/functions/v1/catalog-optimized`
+      }
+    } catch (error) {
+      console.warn('Failed to initialize edge function URL:', error)
+    }
+  }
+
+  private getEdgeFunctionUrl(): string {
+    if (!this.edgeFunctionUrl) {
+      this.initializeUrl()
+      if (!this.edgeFunctionUrl) {
+        throw new Error('VITE_SUPABASE_URL environment variable is required')
+      }
+    }
+    return this.edgeFunctionUrl
   }
 
   /**
@@ -72,9 +93,11 @@ export class ProductCatalogService extends BaseService {
       }
     })
 
-    const response = await fetch(`${this.edgeFunctionUrl}?${params}`, {
+    const response = await fetch(`${this.getEdgeFunctionUrl()}?${params}`, {
       headers: {
-        'Authorization': `Bearer ${getEnvVar('VITE_SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3Y25sanN6d2xkb2RpbnljeHZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzA1MjIsImV4cCI6MjA2OTA0NjUyMn0.yAJm0NTJYmp60K7d6ZYtfiHeN1s4O4olIpdkdu91RB8')}`,
+        'Authorization': `Bearer ${getEnvVar('VITE_SUPABASE_ANON_KEY') || (() => {
+          throw new Error('VITE_SUPABASE_ANON_KEY environment variable is required')
+        })()}`,
         'Content-Type': 'application/json'
       }
     })
@@ -337,7 +360,12 @@ export class ProductCatalogService extends BaseService {
             *,
             brand:brands(*),
             category:categories(*),
-            product_images(*)
+            product_images(*),
+            offer_type,
+            special_offer_text,
+            commercial_name,
+            variant_attributes,
+            landing_page_price_cents
           `)
           .eq(column, identifier)
           .eq('is_active', true)
@@ -350,6 +378,44 @@ export class ProductCatalogService extends BaseService {
       },
       cacheKey,
       10 * 60 * 1000 // 10 minutes cache for individual products
+    )
+  }
+
+  /**
+   * Get product by landing page token
+   */
+  async getProductByLandingPageToken(
+    token: string
+  ): Promise<ServiceResponse<ProductWithRelations>> {
+    const cacheKey = `product_by_token:${token}`
+
+    return this.executeQuery(
+      async () => {
+        return this.client
+          .from('products')
+          .select(`
+            *,
+            brand:brands(*),
+            category:categories(*),
+            product_images(*),
+            offer_type,
+            special_offer_text,
+            commercial_name,
+            variant_attributes,
+            landing_page_price_cents
+          `)
+          .eq('landing_page_token', token)
+          .eq('landing_page_enabled', true)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .order('display_order', { 
+            referencedTable: 'product_images',
+            ascending: true 
+          })
+          .single()
+      },
+      cacheKey,
+      10 * 60 * 1000 // 10 minutes cache for landing page products
     )
   }
 

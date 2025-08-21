@@ -2,11 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'react-hot-toast'
 import { useProductCache } from '../hooks/useProductCache'
-import { useProductImageGallery } from '../hooks/useProductImageGallery'
+import { useProductMediaGallery } from '../hooks/useProductMediaGallery'
 import { productVariantService } from '../services/ProductVariantService'
 import { wishlistService } from '../services/WishlistService'
 import { useUserStore } from '../stores/userStore'
 import LazyImage from '../components/ui/LazyImage'
+import { ProductMediaGallery } from '../components/features/ProductMediaGallery'
 import type { ProductWithRelations } from '../services/supabase'
 import {
   HeartIcon,
@@ -44,17 +45,17 @@ const ProductDetailPage: React.FC = () => {
   const [selectedSize, setSelectedSize] = useState<string>('')
   const [loadingVariants, setLoadingVariants] = useState(false)
 
-  // ✨ NEW: Combined image gallery hook
+  // ✨ NEW: Combined media gallery hook (images + videos)
   const {
-    allImages,
-    currentImageIndex,
-    currentImage,
+    allMedia,
+    currentMediaIndex,
+    currentMedia,
     autoSelectedVariant,
-    nextImage,
-    prevImage,
-    goToImage,
-    isLoading: imagesLoading
-  } = useProductImageGallery(product)
+    nextMedia,
+    prevMedia,
+    goToMedia,
+    isLoading: mediaLoading
+  } = useProductMediaGallery(product)
 
   // Load variants if product is parent type
   const loadVariants = useCallback(async () => {
@@ -154,7 +155,7 @@ const ProductDetailPage: React.FC = () => {
     }
   }, [product, loadVariants, checkWishlistStatus])
 
-  // ✨ NEW: Auto-sync variant selection based on image gallery
+  // ✨ NEW: Auto-sync variant selection based on media gallery
   useEffect(() => {
     if (autoSelectedVariant) {
       setSelectedVariant(autoSelectedVariant)
@@ -163,7 +164,7 @@ const ProductDetailPage: React.FC = () => {
         setSelectedColor(autoSelectedVariant.variant_attributes.color || '')
         setSelectedSize(autoSelectedVariant.variant_attributes.size || '')
       }
-    } else if (product && currentImage?.source_type === 'parent') {
+    } else if (product && currentMedia?.source_type === 'parent') {
       // Showing parent product
       setSelectedVariant(null)
       if (product.variant_attributes) {
@@ -171,7 +172,7 @@ const ProductDetailPage: React.FC = () => {
         setSelectedSize(product.variant_attributes.size || '')
       }
     }
-  }, [autoSelectedVariant, currentImage, product])
+  }, [autoSelectedVariant, currentMedia, product])
 
   // Handle variant selection based on color and size
   const handleVariantChange = useCallback((newColor?: string, newSize?: string) => {
@@ -196,7 +197,7 @@ const ProductDetailPage: React.FC = () => {
       // Selection matches parent, show parent product
       console.log('✅ Showing parent product')
       setSelectedVariant(null)
-      setSelectedImage(0)
+      // Note: Media navigation is now handled by useProductMediaGallery hook
       // Update selected values to show what's selected
       if (newColor !== undefined) setSelectedColor(newColor)
       if (newSize !== undefined) setSelectedSize(newSize)
@@ -225,8 +226,7 @@ const ProductDetailPage: React.FC = () => {
     if (matchingVariant) {
       console.log('✅ Found matching variant:', matchingVariant.name)
       setSelectedVariant(matchingVariant)
-      // Reset image selection when variant changes
-      setSelectedImage(0)
+      // Note: Media navigation is now handled by useProductMediaGallery hook
     } else {
       console.log('❌ No matching variant found, staying with parent')
       // No matching variant found, stay with parent
@@ -361,93 +361,70 @@ const ProductDetailPage: React.FC = () => {
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Product Images */}
+          {/* Product Media Gallery (Images + Videos) */}
           <div className="space-y-4">
-            {/* ✨ NEW: Combined Image Gallery - Shows ALL images from parent + variants */}
-            <div className="relative aspect-square bg-white rounded-lg overflow-hidden shadow-sm">
-              {currentImage ? (
-                <>
-                  <LazyImage
-                    src={currentImage.url || '/api/placeholder/600/600'}
-                    alt={currentImage.alt_text}
-                    className="w-full h-full"
-                    placeholder="/api/placeholder/600/600"
-                    responsive="productMain"
-                    aspectRatio="square"
-                  />
-                  
-                  {/* Source indicator */}
-                  <div className="absolute top-4 right-4">
-                    <div className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      currentImage.source_type === 'parent' 
-                        ? 'bg-gray-900 bg-opacity-70 text-white' 
-                        : 'bg-blue-600 bg-opacity-90 text-white'
-                    }`}>
-                      {currentImage.source_type === 'parent' ? 'Principal' : 'Variante'}
-                    </div>
-                  </div>
-                  
-                  {/* Navigation Arrows - only show if multiple images */}
-                  {allImages.length > 1 && (
-                    <>
-                      <button
-                        onClick={prevImage}
-                        className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-white bg-opacity-80 hover:bg-opacity-100 p-2 rounded-full shadow-md transition-all"
-                      >
-                        <ChevronLeftIcon className="h-5 w-5 text-gray-700" />
-                      </button>
-                      <button
-                        onClick={nextImage}
-                        className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-white bg-opacity-80 hover:bg-opacity-100 p-2 rounded-full shadow-md transition-all"
-                      >
-                        <ChevronRightIcon className="h-5 w-5 text-gray-700" />
-                      </button>
-
-                      {/* Image Counter */}
-                      <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2">
-                        <div className="bg-black bg-opacity-60 text-white px-3 py-1 rounded-full text-sm">
-                          {currentImageIndex + 1} / {allImages.length}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </>
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                  <CameraIcon className="h-16 w-16 text-gray-400" />
-                </div>
+            <ProductMediaGallery
+              images={(
+                allMedia
+                  .filter(item => item.type === 'image')
+                  .map(item => ({
+                    id: item.id,
+                    url: item.url,
+                    alt_text: item.alt_text,
+                    display_order: item.display_order,
+                    image_type: item.image_type || 'gallery',
+                    webp_url: item.webp_url,
+                    thumbnail_url: item.thumbnail_url,
+                    title: null,
+                    caption: null,
+                    product_id: item.source_product_id,
+                    is_active: true,
+                    created_at: '',
+                    updated_at: ''
+                  }))
               )}
-            </div>
-
-            {/* ✨ NEW: All Thumbnail Images - Parent + Variants */}
-            {allImages.length > 1 && (
-              <div className="flex gap-2 flex-wrap">
-                {allImages.map((image, index) => (
-                  <button
-                    key={image.id}
-                    onClick={() => goToImage(index)}
-                    className={`w-20 h-20 rounded-lg overflow-hidden border-2 transition-all relative ${
-                      currentImageIndex === index 
-                        ? 'border-blue-600 ring-2 ring-blue-200' 
-                        : 'border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    <LazyImage
-                      src={image.url || '/api/placeholder/100/100'}
-                      alt={image.alt_text}
-                      className="w-full h-full"
-                      placeholder="/api/placeholder/100/100"
-                      responsive="productThumbnail"
-                      aspectRatio="square"
-                    />
-                    {/* Source indicator on thumbnail */}
-                    <div className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
-                      image.source_type === 'parent' ? 'bg-gray-600' : 'bg-blue-600'
-                    }`}></div>
-                  </button>
-                ))}
-              </div>
-            )}
+              videos={(
+                allMedia
+                  .filter(item => item.type === 'video')
+                  .map(item => ({
+                    id: item.id,
+                    url: item.url,
+                    alt_text: item.alt_text,
+                    display_order: item.display_order,
+                    thumbnail_url: item.thumbnail_url,
+                    poster_url: item.poster_url,
+                    duration_seconds: item.duration_seconds,
+                    trim_start_seconds: item.trim_start_seconds,
+                    trim_end_seconds: item.trim_end_seconds,
+                    original_duration_seconds: item.original_duration_seconds,
+                    crop_x: item.crop_x,
+                    crop_y: item.crop_y,
+                    crop_width: item.crop_width,
+                    crop_height: item.crop_height,
+                    original_width: item.original_width,
+                    original_height: item.original_height,
+                    title: null,
+                    caption: null,
+                    product_id: item.source_product_id,
+                    video_type: 'showcase',
+                    width: null,
+                    height: null,
+                    file_size_bytes: null,
+                    format: 'mp4',
+                    storage_path: null,
+                    mime_type: 'video/mp4',
+                    color_group: null,
+                    family_id: null,
+                    sharing_strategy: 'unique',
+                    is_catalog_video: false,
+                    is_active: true,
+                    created_at: '',
+                    updated_at: ''
+                  }))
+              )}
+              productName={product.display_name || product.name}
+              className=""
+            />
           </div>
 
           {/* Product Information */}

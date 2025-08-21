@@ -18,23 +18,18 @@ export interface ResponsiveImageConfig {
  * Supports Supabase image transformations and fallback to placeholder API
  */
 export const generateSrcSet = (config: ResponsiveImageConfig): string => {
-  const { src, sizes, quality = 80, format = 'webp' } = config
+  const { src, sizes } = config
   
   // Check if it's a Supabase storage URL
   const isSupabaseUrl = src.includes('supabase.co') || src.includes('supabase.in')
   
   if (isSupabaseUrl) {
-    // Use Supabase image transformations
-    const baseSrc = src.split('?')[0] // Remove existing query params
-    return [
-      `${baseSrc}?width=${sizes.mobile}&quality=${quality}&format=${format} ${sizes.mobile}w`,
-      `${baseSrc}?width=${sizes.tablet}&quality=${quality}&format=${format} ${sizes.tablet}w`,
-      `${baseSrc}?width=${sizes.desktop}&quality=${quality}&format=${format} ${sizes.desktop}w`
-    ].join(', ')
+    // Supabase Storage does NOT support image transformations
+    // Return the original URL for all sizes
+    return `${src} ${sizes.desktop}w`
   }
   
   // For placeholder API or other sources, return as-is
-  // In production, you might want to use a service like Cloudinary
   return `${src} ${sizes.desktop}w`
 }
 
@@ -125,22 +120,12 @@ export const preloadImage = (
 ): Promise<void> => {
   return new Promise((resolve, reject) => {
     const img = new Image()
-    const config = RESPONSIVE_CONFIGS[configName]
-    const currentSize = getOptimalImageSize()
-    
-    // Load the size appropriate for current viewport
-    const targetSize = config[currentSize]
     
     img.onload = () => resolve()
     img.onerror = reject
     
-    // If it's a Supabase URL, request optimized size
-    if (src.includes('supabase.co') || src.includes('supabase.in')) {
-      const baseSrc = src.split('?')[0]
-      img.src = `${baseSrc}?width=${targetSize}&quality=80&format=webp`
-    } else {
-      img.src = src
-    }
+    // Use original URL - Supabase Storage doesn't support transformations
+    img.src = src
   })
 }
 

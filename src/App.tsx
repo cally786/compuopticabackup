@@ -10,6 +10,7 @@ import ProductDetailPage from './pages/ProductDetailPage'
 import CartPage from './pages/CartPage'
 import CheckoutPage from './pages/CheckoutPage'
 import OrderConfirmation from './pages/OrderConfirmation'
+import AuthConfirm from './pages/AuthConfirm'
 import AdminLayout from './pages/Admin/AdminLayout'
 import AdminDashboard from './pages/Admin/AdminDashboard'
 import AdminLogin from './pages/Admin/AdminLogin'
@@ -29,9 +30,12 @@ import BrandManagement from './pages/Admin/BrandManagement'
 import AdminOrderDetail from './pages/Admin/AdminOrderDetail'
 import CustomerAccount from './pages/Account/CustomerAccount'
 import PromotionalLanding from './pages/PromotionalLanding'
+import ProductLandingPage from './pages/LP/ProductLandingPage'
 import OrderTracking from './pages/OrderTracking'
 import OrderDetailPage from './pages/OrderDetailPage'
+import ContactPage from './pages/ContactPage'
 import { CustomerLogin, CustomerRegister, ForgotPassword } from './components/auth'
+import ResetPasswordSimple from './components/auth/ResetPasswordSimple'
 import { initializePerformanceOptimization } from './utils/performanceOptimization'
 
 // Global flags to prevent multiple initializations
@@ -80,14 +84,18 @@ function App() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
           <Route path="/order/:orderNumber" element={<OrderDetailPage />} />
+          <Route path="/contact" element={<ContactPage />} />
           
           {/* Promotional Landing Pages */}
           <Route path="/promo/:brand/:campaign" element={<PromotionalLanding />} />
+          <Route path="/lp/:slug" element={<ProductLandingPage />} />
           
           {/* Authentication Routes */}
           <Route path="/auth/login" element={<CustomerLogin />} />
           <Route path="/auth/register" element={<CustomerRegister />} />
           <Route path="/auth/forgot-password" element={<ForgotPassword />} />
+          <Route path="/auth/confirm" element={<AuthConfirm />} />
+          <Route path="/reset-password" element={<ResetPasswordSimple />} />
           
           {/* Admin Routes */}
           <Route path="/admin/login" element={<AdminLogin />} />

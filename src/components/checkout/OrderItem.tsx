@@ -13,13 +13,16 @@ interface OrderItemProps {
     }
     quantity: number
     addedAt?: number
+    landingPagePrice?: number | null
   }
 }
 
 export const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
   const itemPrice = useMemo(() => {
-    return (item.product.sale_price_cents || item.product.price_cents) * item.quantity / 100
-  }, [item.product.sale_price_cents, item.product.price_cents, item.quantity])
+    // Priority: Landing Page Price > Sale Price > Regular Price
+    const pricePerUnit = item.landingPagePrice || item.product.sale_price_cents || item.product.price_cents
+    return pricePerUnit * item.quantity / 100
+  }, [item.landingPagePrice, item.product.sale_price_cents, item.product.price_cents, item.quantity])
 
   // Safe brand extraction
   const getBrandName = (product: any) => {
@@ -58,18 +61,28 @@ export const OrderItem: React.FC<OrderItemProps> = ({ item }) => {
   return (
     <div className="flex items-center gap-3">
       <img
-        src={item.product.product_images?.[0]?.image_url || '/api/placeholder/150/150'}
+        src={item.product.product_images?.[0]?.thumbnail_url || item.product.product_images?.[0]?.url || item.product.product_images?.[0]?.image_url || '/placeholder-product.jpg'}
         alt={item.product.name || 'Producto'}
         className="w-12 h-12 object-cover rounded border"
+        onError={(e) => {
+          e.currentTarget.src = '/placeholder-product.jpg'
+        }}
       />
       <div className="flex-1 min-w-0">
         <p className="font-medium text-gray-900 truncate">{item.product.name || 'Producto sin nombre'}</p>
         <p className="text-sm text-gray-600">
           {getBrandName(item.product)} • Cantidad: {item.quantity}
         </p>
-        <p className="text-xs text-blue-600">
-          {getCategoryName(item.product)}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-blue-600">
+            {getCategoryName(item.product)}
+          </p>
+          {item.landingPagePrice && (
+            <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">
+              Precio especial
+            </span>
+          )}
+        </div>
       </div>
       <p className="font-medium text-gray-900">
         ${itemPrice.toLocaleString('es-CO')}

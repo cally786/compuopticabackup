@@ -1,6 +1,6 @@
 // Application constants
 export const APP_CONFIG = {
-  name: 'CompuÓptica',
+  name: 'Lunara',
   description: 'Monturas modernas con tecnología de prueba virtual',
   version: '1.0.0',
 } as const;

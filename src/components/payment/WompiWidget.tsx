@@ -78,6 +78,22 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
     }
 
     try {
+      // Validate secure environment for production
+      WompiService.validateSecureEnvironment()
+      
+      // Validate transaction data
+      WompiService.validateTransactionData({
+        amountInCents,
+        customerEmail,
+        reference: WompiService.generateReference()
+      })
+      
+      // Check rate limiting
+      const rateLimitId = customerEmail || 'anonymous'
+      if (!WompiService.checkRateLimit(rateLimitId)) {
+        throw new Error('Demasiadas solicitudes. Intenta nuevamente en unos minutos.')
+      }
+      
       const config = WompiService.createWidgetConfig({
         amountInCents,
         customerEmail,
@@ -85,18 +101,37 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
         shippingAddress
       })
       
-      // Debug: Check configuration
-      console.log('Wompi Config:', config)
-      console.log('Public Key:', config.publicKey)
-      console.log('Signature:', config.signature)
+      // Debug: Check configuration (without exposing sensitive data)
+      if (WompiService.isSandbox()) {
+        console.log('Wompi Config Generated:', {
+          reference: config.reference,
+          amount: config.amountInCents,
+          hasPublicKey: !!config.publicKey,
+          hasSignature: !!config.signature
+        })
+      }
       
       setWidgetConfig(config)
       setError(null)
+      
+      // Log successful configuration
+      WompiService.logSecurityEvent('payment_widget_configured', {
+        amountInCents,
+        hasCustomerEmail: !!customerEmail,
+        reference: config.reference
+      })
+      
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Error al configurar el widget de pago'
       console.error('Widget config error:', err)
       setError(errorMessage)
       onError(errorMessage)
+      
+      // Log security event for configuration errors
+      WompiService.logSecurityEvent('payment_widget_config_error', {
+        error: errorMessage,
+        amountInCents
+      })
     }
   }, [amountInCents, customerEmail, customerData, shippingAddress, isValidAmount, onError])
 
@@ -294,6 +329,35 @@ export const WompiWidget: React.FC<WompiWidgetProps> = ({
   // Handle pay button click
   const handlePayClick = useCallback(async () => {
     if (disabled || !isValidAmount || error || !widgetContainerRef.current) {
+      return
+    }
+    
+    // 🔐 Final security validation before payment
+    try {
+      WompiService.validateTransactionData({
+        amountInCents,
+        customerEmail,
+        reference: widgetConfig?.reference || 'unknown'
+      })
+      
+      // Check rate limiting one more time
+      const rateLimitId = customerEmail || 'anonymous'
+      if (!WompiService.checkRateLimit(rateLimitId)) {
+        onError('Demasiadas solicitudes. Espera un momento e intenta nuevamente.')
+        return
+      }
+      
+      // Log payment attempt
+      WompiService.logSecurityEvent('payment_attempt', {
+        amountInCents,
+        hasCustomerEmail: !!customerEmail,
+        reference: widgetConfig?.reference
+      })
+      
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Error de validación de seguridad'
+      console.error('Security validation failed:', err)
+      onError(errorMessage)
       return
     }
     

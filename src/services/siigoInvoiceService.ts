@@ -44,7 +44,7 @@ export const SIIGO_DEV_CONFIG = {
   ENVIRONMENT: getEnvVar('VITE_SIIGO_ENVIRONMENT') || 'sandbox',
   USERNAME: getEnvVar('VITE_SIIGO_USERNAME') || 'sandbox@siigoapi.com',
   ACCESS_KEY: getEnvVar('VITE_SIIGO_ACCESS_KEY') || 'NDllMzI0NmEtNjExZC00NGM3LWE3OTQtMWUyNTNlZWU0ZTM0OkosU2MwLD4xQ08=',
-  API_URL: getEnvVar('VITE_SIIGO_API_URL') || 'https://api.siigo.com/v1',
+  API_URL: getEnvVar('VITE_SIIGO_API_URL') || 'https://api.siigo.com',
   INVOICE_ENABLED: getEnvVar('VITE_SIIGO_INVOICE_ENABLED') === 'true'
 } as const
 
@@ -74,6 +74,9 @@ interface SiigoInvoiceRequest {
     description: string
     quantity: number
     price: number
+    warehouse?: {
+      id: number
+    }
     taxes?: Array<{
       id: number
       percentage: number
@@ -84,6 +87,12 @@ interface SiigoInvoiceRequest {
     value: number
     due_date: string
   }>
+  stamp?: {
+    send: boolean
+  }
+  mail?: {
+    send: boolean
+  }
 }
 
 interface SiigoInvoiceResponse {
@@ -162,7 +171,7 @@ export class SiigoInvoiceService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Partner-Id': 'CompuOptica-Dev'
+          'Partner-Id': 'CompuOptica-Ecommerce'
         },
         body: JSON.stringify({
           username: SIIGO_DEV_CONFIG.USERNAME,
@@ -284,10 +293,10 @@ export class SiigoInvoiceService {
     try {
       const token = await this.getAuthToken()
       
-      // Prepare invoice request
+      // Prepare invoice request para facturación electrónica
       const invoiceRequest: SiigoInvoiceRequest = {
         document: {
-          id: 1 // Factura de venta estándar
+          id: 1 // Factura de venta - usar ID más común
         },
         date: new Date().toISOString().split('T')[0],
         customer: {
@@ -296,22 +305,35 @@ export class SiigoInvoiceService {
           email: invoiceData.customer.email,
           phone: invoiceData.customer.phone
         },
-        observations: invoiceData.notes || `Pedido CompuÓptica #${invoiceData.orderId}`,
+        observations: invoiceData.notes || `Venta CompuÓptica - Pedido #${invoiceData.orderId} - Ecommerce`,
         items: invoiceData.items.map(item => ({
           code: item.code,
           description: item.description,
           quantity: item.quantity,
           price: item.price,
+          // Solo agregar warehouse si está configurado
+          ...(SIIGO_DEV_CONFIG.ENVIRONMENT === 'production' && {
+            warehouse: {
+              id: 1 // Usar bodega principal ID 1 (más común)
+            }
+          }),
           taxes: [{
-            id: 13156, // IVA 19%
+            id: 1, // IVA - usar ID más común
             percentage: 19
           }]
         })),
         payments: [{
-          id: 5636, // Pago online
+          id: 1, // Forma de pago - usar ID más común  
           value: invoiceData.total,
           due_date: new Date().toISOString().split('T')[0]
-        }]
+        }],
+        // Configuración para facturación electrónica
+        stamp: {
+          send: false // Para pruebas: NO enviar automáticamente a DIAN
+        },
+        mail: {
+          send: true // SÍ enviar por email al cliente
+        }
       }
 
       console.log('📝 Creating SIIGO invoice...', invoiceRequest)
@@ -321,7 +343,7 @@ export class SiigoInvoiceService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
-          'Partner-Id': 'CompuOptica-Dev'
+          'Partner-Id': 'CompuOptica-Ecommerce'
         },
         body: JSON.stringify(invoiceRequest)
       })

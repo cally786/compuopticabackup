@@ -22,6 +22,148 @@ import type {
   OptionalSoftDeleteFields
 } from './database-utils'
 
+// ==================== PRODUCT VIDEOS ====================
+export interface ProductVideoRow extends BaseRow, ActiveStatusFields {
+  product_id: string
+  url: string
+  alt_text: string | null
+  display_order: number
+  video_type: 'main' | 'detail' | 'usage' | 'showcase' | 'promotional' | 'try_on' | null
+  duration_seconds: number | null
+  width: number | null
+  height: number | null
+  file_size_bytes: number | null
+  format: string | null
+  codec: string | null
+  bitrate: number | null
+  frame_rate: number | null
+  thumbnail_url: string | null
+  webm_url: string | null
+  poster_url: string | null
+  is_featured: boolean | null
+  title: string | null
+  caption: string | null
+  family_id: string | null
+  video_scope: 'product' | 'family' | 'global' | null
+  color_group: string | null
+  design_group: string | null
+  applies_to_attributes: Json | null
+  sharing_strategy: 'unique' | 'shared_family' | 'shared_design' | 'shared_color' | null
+  is_catalog_video: boolean | null
+  catalog_priority: number | null
+  storage_path: string | null
+  mime_type: string | null
+  // Video trimming/clipping fields
+  trim_start_seconds: number | null
+  trim_end_seconds: number | null
+  original_duration_seconds: number | null
+  // Video cropping/framing fields
+  crop_x: number | null
+  crop_y: number | null
+  crop_width: number | null
+  crop_height: number | null
+  original_width: number | null
+  original_height: number | null
+}
+
+export interface ProductVideoInsert extends BaseInsert, OptionalActiveStatusFields {
+  product_id: string
+  url: string
+  alt_text?: string | null
+  display_order?: number
+  video_type?: 'main' | 'detail' | 'usage' | 'showcase' | 'promotional' | 'try_on' | null
+  duration_seconds?: number | null
+  width?: number | null
+  height?: number | null
+  file_size_bytes?: number | null
+  format?: string | null
+  codec?: string | null
+  bitrate?: number | null
+  frame_rate?: number | null
+  thumbnail_url?: string | null
+  webm_url?: string | null
+  poster_url?: string | null
+  is_featured?: boolean | null
+  title?: string | null
+  caption?: string | null
+  family_id?: string | null
+  video_scope?: 'product' | 'family' | 'global' | null
+  color_group?: string | null
+  design_group?: string | null
+  applies_to_attributes?: Json | null
+  sharing_strategy?: 'unique' | 'shared_family' | 'shared_design' | 'shared_color' | null
+  is_catalog_video?: boolean | null
+  catalog_priority?: number | null
+  storage_path?: string | null
+  mime_type?: string | null
+  // Video trimming/clipping fields
+  trim_start_seconds?: number | null
+  trim_end_seconds?: number | null
+  original_duration_seconds?: number | null
+  // Video cropping/framing fields
+  crop_x?: number | null
+  crop_y?: number | null
+  crop_width?: number | null
+  crop_height?: number | null
+  original_width?: number | null
+  original_height?: number | null
+}
+
+export interface ProductVideoUpdate extends BaseUpdate, OptionalActiveStatusFields {
+  product_id?: string
+  url?: string
+  alt_text?: string | null
+  display_order?: number
+  video_type?: 'main' | 'detail' | 'usage' | 'showcase' | 'promotional' | 'try_on' | null
+  duration_seconds?: number | null
+  width?: number | null
+  height?: number | null
+  file_size_bytes?: number | null
+  format?: string | null
+  codec?: string | null
+  bitrate?: number | null
+  frame_rate?: number | null
+  thumbnail_url?: string | null
+  webm_url?: string | null
+  poster_url?: string | null
+  is_featured?: boolean | null
+  title?: string | null
+  caption?: string | null
+  family_id?: string | null
+  video_scope?: 'product' | 'family' | 'global' | null
+  color_group?: string | null
+  design_group?: string | null
+  applies_to_attributes?: Json | null
+  sharing_strategy?: 'unique' | 'shared_family' | 'shared_design' | 'shared_color' | null
+  is_catalog_video?: boolean | null
+  catalog_priority?: number | null
+  storage_path?: string | null
+  mime_type?: string | null
+  // Video trimming/clipping fields
+  trim_start_seconds?: number | null
+  trim_end_seconds?: number | null
+  original_duration_seconds?: number | null
+  // Video cropping/framing fields
+  crop_x?: number | null
+  crop_y?: number | null
+  crop_width?: number | null
+  crop_height?: number | null
+  original_width?: number | null
+  original_height?: number | null
+}
+
+export type ProductVideosTable = BaseTableStructure<ProductVideoRow, ProductVideoInsert, ProductVideoUpdate> & {
+  Relationships: [
+    {
+      foreignKeyName: "product_videos_product_id_fkey"
+      columns: ["product_id"]
+      isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+  ]
+}
+
 // ==================== BRANDS ====================
 export interface BrandRow extends BaseRow, SEOFields, ActiveStatusFields {
   name: string
@@ -396,3 +538,25 @@ export interface AssociateVariantData {
   variant_attributes?: VariantAttributes
   position_in_variant?: number
 }
+
+// ==================== CONVENIENCE TYPE EXPORTS ====================
+export type Brand = BrandRow
+export type Category = CategoryRow  
+export type Product = ProductRow
+export type ProductImage = ProductImageRow
+export type ProductVideo = ProductVideoRow
+export type ProductVisit = ProductVisitRow
+
+export type BrandInsert = BrandInsert
+export type CategoryInsert = CategoryInsert
+export type ProductInsert = ProductInsert
+export type ProductImageInsert = ProductImageInsert
+export type ProductVideoInsert = ProductVideoInsert
+export type ProductVisitInsert = ProductVisitInsert
+
+export type BrandUpdate = BrandUpdate
+export type CategoryUpdate = CategoryUpdate
+export type ProductUpdate = ProductUpdate
+export type ProductImageUpdate = ProductImageUpdate
+export type ProductVideoUpdate = ProductVideoUpdate
+export type ProductVisitUpdate = ProductVisitUpdate

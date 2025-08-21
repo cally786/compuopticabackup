@@ -11,6 +11,7 @@ import type {
   CategoriesTable, 
   ProductsTable, 
   ProductImagesTable, 
+  ProductVideosTable,
   ProductVisitsTable,
   LowStockProductsView 
 } from './database-products'
@@ -37,6 +38,7 @@ export interface Database {
       order_status_history: OrderStatusHistoryTable
       orders: OrdersTable
       product_images: ProductImagesTable
+      product_videos: ProductVideosTable
       product_visits: ProductVisitsTable
       products: ProductsTable
       user_profiles: UserProfilesTable

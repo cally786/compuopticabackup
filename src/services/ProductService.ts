@@ -103,6 +103,15 @@ export class ProductService extends BaseService {
   }
 
   /**
+   * Get product by landing page token - delegates to catalog service
+   */
+  async getProductByLandingPageToken(
+    token: string
+  ): Promise<ServiceResponse<ProductWithRelations>> {
+    return this.catalog.getProductByLandingPageToken(token)
+  }
+
+  /**
    * Get featured products - delegates to catalog service
    */
   async getFeaturedProducts(limit = 8): Promise<ServiceResponse<ProductWithRelations[]>> {

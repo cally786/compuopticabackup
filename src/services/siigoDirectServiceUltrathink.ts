@@ -51,10 +51,12 @@ export class SiigoDirectServiceUltrathink {
   private businessLogicService = SiigoBusinessLogicService.getInstance();
   private alertingService = SiigoAlertingService.getInstance();
   
-  private readonly API_BASE_URL = this.getEnvVar('VITE_SIIGO_API_URL', 'https://api.siigo.com');
+  private readonly API_BASE_URL = this.getEnvVar('VITE_SIIGO_API_URL') || (() => {
+    throw new Error('VITE_SIIGO_API_URL environment variable is required')
+  })();
 
-  // Helper to safely get environment variables
-  private getEnvVar(key: string, defaultValue: string): string {
+  // Helper to safely get environment variables - Security: No fallbacks for production
+  private getEnvVar(key: string, defaultValue?: string): string {
     try {
       // @ts-ignore - Vite handles import.meta correctly at runtime
       return import.meta?.env?.[key] || defaultValue

@@ -7,21 +7,29 @@ export const HeroSection: React.FC = () => {
 
   return (
     <section className="relative bg-gradient-to-br from-primary-50 to-white overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
+      {/* Video Background */}
+      <div className="absolute inset-0 z-0">
+        <video
+          className="w-full h-full object-cover opacity-20"
+          autoPlay
+          muted
+          loop
+          playsInline
+        >
+          <source src="/Video_Interactivo_De_Gafas.mp4" type="video/mp4" />
+        </video>
+        {/* Overlay to ensure text readability */}
+        <div className="absolute inset-0 bg-white/60"></div>
+      </div>
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           {/* Content */}
           <div className="text-center lg:text-left">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 leading-tight mb-6">
-              <span className="block">Encuentra las</span>
-              <span className="block text-primary-600">monturas perfectas</span>
-              <span className="block">para tu estilo</span>
+              <span className="block">Encuentra la</span>
+              <span className="block text-primary-600">montura perfecta</span>
+              <span className="block">a tu estilo</span>
             </h1>
-            
-            <p className="text-xl text-gray-600 mb-8 leading-relaxed">
-              Descubre nuestra amplia colección de lentes graduados y de sol con 
-              <span className="font-semibold text-primary-600"> envío gratis</span>. 
-              Calidad garantizada y precios increíbles.
-            </p>
 
             {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start mb-8">
@@ -31,13 +39,6 @@ export const HeroSection: React.FC = () => {
               >
                 👓 VER CATÁLOGO
                 <span className="ml-2 group-hover:translate-x-1 transition-transform duration-300">→</span>
-              </button>
-              <button 
-                onClick={() => navigate('/catalog')}
-                className="btn-secondary flex items-center justify-center"
-              >
-                <PlayIcon className="h-5 w-5 mr-2" />
-                Explorar
               </button>
             </div>
 
@@ -63,26 +64,26 @@ export const HeroSection: React.FC = () => {
 
           {/* Hero Visual */}
           <div className="relative">
-            {/* Main Image/Video Container */}
+            {/* Main Video Container */}
             <div className="relative bg-white rounded-2xl shadow-2xl overflow-hidden">
-              <div className="aspect-w-16 aspect-h-12 bg-gradient-to-br from-gray-100 to-gray-200">
-                {/* Placeholder for hero video/image */}
-                <div className="flex items-center justify-center">
-                  <div className="text-center p-8">
-                    <div className="w-24 h-24 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <span className="text-3xl">👓</span>
-                    </div>
-                    <p className="text-gray-600 font-medium">Catálogo de Monturas</p>
-                    <p className="text-sm text-gray-500 mt-2">Explora nuestra colección</p>
-                  </div>
-                </div>
+              <div className="relative w-full" style={{ paddingBottom: '56.25%' }}>
+                <video
+                  className="absolute top-0 left-0 w-full h-full object-cover"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                >
+                  <source src="/Video_Interactivo_De_Gafas.mp4" type="video/mp4" />
+                </video>
               </div>
               
-              {/* Play Button Overlay */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <button className="w-16 h-16 bg-primary-600 hover:bg-primary-700 rounded-full flex items-center justify-center shadow-lg transform hover:scale-110 transition-all duration-300">
-                  <PlayIcon className="h-8 w-8 text-white ml-1" />
-                </button>
+              {/* Interactive Overlay */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent flex items-end justify-center p-6">
+                <div className="text-center">
+                  <p className="text-white font-semibold text-lg drop-shadow-lg">Video Interactivo</p>
+                  <p className="text-white/80 text-sm">Descubre nuestra tecnología</p>
+                </div>
               </div>
             </div>
 

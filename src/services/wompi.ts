@@ -3,24 +3,55 @@
 
 import * as CryptoJS from 'crypto-js'
 
-// Environment helper: prefer Vite env vars, fallback to safe defaults
-const getEnvVar = (key: string): string => {
+// Environment helper: prefer Vite env vars, validate required keys
+const getEnvVar = (key: string, required: boolean = false): string => {
   try {
     // @ts-ignore - Vite injects import.meta.env
     const val = import.meta?.env?.[key]
-    console.log(`ENV: ${key} = ${val}`) // Debug log
+    
+    // Only log key names in development, never values for security
+    if (import.meta.env?.DEV) {
+      console.log(`ENV: ${key} = ${val ? '[PRESENT]' : '[MISSING]'}`)
+    }
+    
     if (val) return String(val)
   } catch (e) {
     console.error(`Error reading env var ${key}:`, e)
   }
+  
+  // No fallbacks for production keys - must be explicitly configured
+  if (required) {
+    throw new Error(`Required environment variable ${key} is not configured`)
+  }
+  
   const defaults: Record<string, string> = {
-    VITE_WOMPI_PUBLIC_KEY: 'pub_test_xxxxxxxxxx',
-    VITE_WOMPI_PRIVATE_KEY: 'prv_test_xxxxxxxxxx',
-    VITE_WOMPI_INTEGRITY_KEY: 'test_integrity_key',
     VITE_WOMPI_ENVIRONMENT: 'sandbox'
   }
-  console.log(`Using default for ${key}: ${defaults[key]}`)
-  return defaults[key] || ''
+  
+  const defaultVal = defaults[key] || ''
+  if (import.meta.env?.DEV && defaultVal) {
+    console.log(`Using default for ${key}: ${defaultVal}`)
+  }
+  
+  return defaultVal
+}
+
+// Get and validate environment variables
+const environment = getEnvVar('VITE_WOMPI_ENVIRONMENT') as 'sandbox' | 'production'
+const publicKey = getEnvVar('VITE_WOMPI_PUBLIC_KEY', true)
+const privateKey = getEnvVar('VITE_WOMPI_PRIVATE_KEY', true)
+const integrityKey = getEnvVar('VITE_WOMPI_INTEGRITY_KEY', true)
+const eventsKey = getEnvVar('VITE_WOMPI_EVENTS_KEY', true)
+
+// Validate keys match environment
+if (environment === 'production') {
+  if (!publicKey.startsWith('pub_prod_') || !privateKey.startsWith('prv_prod_')) {
+    throw new Error('Production environment requires production keys (pub_prod_*, prv_prod_*)')
+  }
+} else {
+  if (publicKey.startsWith('pub_prod_') || privateKey.startsWith('prv_prod_')) {
+    console.warn('⚠️ Using production keys in sandbox environment!')
+  }
 }
 
 // Wompi Configuration
@@ -30,14 +61,15 @@ export const WOMPI_CONFIG = {
   API_BASE_URL: 'https://production.wompi.co/v1',
   SANDBOX_API_URL: 'https://sandbox.wompi.co/v1',
   
-  // Authentication Keys - Use real values for testing
-  PUBLIC_KEY: 'pub_test_VlMiw5m5FeJF5utf9LtVs6RxvmFr6BVs',
-  PRIVATE_KEY: 'prv_test_ZW7Xet0GijIfkpCKq2RoO5bo7EN449cE', 
-  INTEGRITY_KEY: 'test_integrity_AoFDwqoXRx4NRLAXclLMFbp5EWvACGmc',
+  // Authentication Keys - Loaded securely from environment variables
+  PUBLIC_KEY: publicKey,
+  PRIVATE_KEY: privateKey,
+  INTEGRITY_KEY: integrityKey,
+  EVENTS_KEY: eventsKey,
   
   // Payment Configuration
   CURRENCY: 'COP' as const,
-  ENVIRONMENT: getEnvVar('VITE_WOMPI_ENVIRONMENT') as 'sandbox' | 'production',
+  ENVIRONMENT: environment,
   
   // Transaction settings
   EXPIRATION_TIME: 7200, // 2 hours in seconds
@@ -312,7 +344,8 @@ export class WompiService {
    */
   static isSandbox(): boolean {
     return WOMPI_CONFIG.ENVIRONMENT === 'sandbox' || 
-           WOMPI_CONFIG.PUBLIC_KEY.includes('test')
+           WOMPI_CONFIG.PUBLIC_KEY.includes('test') ||
+           !WOMPI_CONFIG.PUBLIC_KEY.startsWith('pub_prod_')
   }
 
   /**
@@ -320,6 +353,146 @@ export class WompiService {
    */
   static getApiUrl(): string {
     return this.isSandbox() ? WOMPI_CONFIG.SANDBOX_API_URL : WOMPI_CONFIG.API_BASE_URL
+  }
+
+  /**
+   * Validate that we're running in a secure environment for production payments
+   */
+  static validateSecureEnvironment(): void {
+    // Check if in production mode
+    if (!this.isSandbox()) {
+      // Validate HTTPS in production
+      if (typeof window !== 'undefined' && window.location.protocol !== 'https:') {
+        throw new Error('HTTPS is required for production payments')
+      }
+      
+      // Validate production keys are properly configured
+      if (!WOMPI_CONFIG.PUBLIC_KEY.startsWith('pub_prod_')) {
+        throw new Error('Production environment requires production public key')
+      }
+      
+      if (!WOMPI_CONFIG.PRIVATE_KEY.startsWith('prv_prod_')) {
+        throw new Error('Production environment requires production private key')
+      }
+      
+      if (!WOMPI_CONFIG.INTEGRITY_KEY.startsWith('prod_integrity_')) {
+        throw new Error('Production environment requires production integrity key')
+      }
+      
+      if (!WOMPI_CONFIG.EVENTS_KEY.startsWith('prod_events_')) {
+        throw new Error('Production environment requires production events key')
+      }
+    }
+  }
+
+  /**
+   * Validate transaction data before processing
+   * @param transactionData Transaction data to validate
+   */
+  static validateTransactionData(transactionData: {
+    amountInCents: number
+    customerEmail?: string
+    reference: string
+  }): void {
+    // Validate amount
+    if (!this.validatePaymentAmount(transactionData.amountInCents)) {
+      throw new Error('Invalid payment amount')
+    }
+    
+    // Validate reference format
+    if (!transactionData.reference || transactionData.reference.length < 6) {
+      throw new Error('Invalid payment reference')
+    }
+    
+    // Validate email format if provided
+    if (transactionData.customerEmail && !this.validateEmail(transactionData.customerEmail)) {
+      throw new Error('Invalid customer email format')
+    }
+  }
+
+  /**
+   * Validate email format
+   * @param email Email to validate
+   */
+  static validateEmail(email: string): boolean {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    return emailRegex.test(email)
+  }
+
+  /**
+   * Sanitize and validate user input for SQL injection and XSS prevention
+   * @param input User input to sanitize
+   */
+  static sanitizeInput(input: string): string {
+    return input
+      .trim()
+      .replace(/[<>\"'%;()&+]/g, '') // Remove potentially dangerous characters
+      .substring(0, 255) // Limit length
+  }
+
+  /**
+   * Rate limiting check (basic implementation)
+   * In production, this should be implemented with Redis or similar
+   */
+  static checkRateLimit(identifier: string): boolean {
+    const rateLimitKey = `wompi_rate_limit_${identifier}`
+    const now = Date.now()
+    const windowMs = 60000 // 1 minute window
+    const maxRequests = 10 // Max requests per window
+    
+    try {
+      const stored = localStorage.getItem(rateLimitKey)
+      if (!stored) {
+        localStorage.setItem(rateLimitKey, JSON.stringify({ count: 1, windowStart: now }))
+        return true
+      }
+      
+      const data = JSON.parse(stored)
+      
+      // Reset window if expired
+      if (now - data.windowStart > windowMs) {
+        localStorage.setItem(rateLimitKey, JSON.stringify({ count: 1, windowStart: now }))
+        return true
+      }
+      
+      // Check if limit exceeded
+      if (data.count >= maxRequests) {
+        console.warn('Rate limit exceeded for:', identifier)
+        return false
+      }
+      
+      // Increment counter
+      data.count++
+      localStorage.setItem(rateLimitKey, JSON.stringify(data))
+      return true
+      
+    } catch (error) {
+      console.error('Rate limit check error:', error)
+      return true // Allow on error to not block legitimate users
+    }
+  }
+
+  /**
+   * Log security events (for monitoring suspicious activity)
+   * @param event Security event to log
+   * @param data Additional data to log
+   */
+  static logSecurityEvent(event: string, data?: any): void {
+    const securityLog = {
+      timestamp: new Date().toISOString(),
+      event,
+      data: data ? JSON.stringify(data) : undefined,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+      url: typeof window !== 'undefined' ? window.location.href : 'unknown'
+    }
+    
+    // In development, log to console
+    if (this.isSandbox()) {
+      console.warn('🔒 Security Event:', securityLog)
+    }
+    
+    // In production, this should send to a security monitoring service
+    // Example: send to your logging service, Sentry, etc.
   }
 }
 

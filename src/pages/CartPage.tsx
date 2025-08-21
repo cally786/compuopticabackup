@@ -112,10 +112,13 @@ const CartPage: React.FC = () => {
               const safeProductSlug = typeof product.slug === 'string' ? product.slug : ''
               const primaryImage = product.product_images?.[0]?.url || product.product_images?.[0]?.image_url || '/placeholder-product.jpg'
               // Safe price calculation with defensive programming
+              // Priority: Landing Page Price > Sale Price > Regular Price
               const salePriceCents = typeof product.sale_price_cents === 'number' ? product.sale_price_cents : 0
               const priceCents = typeof product.price_cents === 'number' ? product.price_cents : 0
-              const currentPrice = (salePriceCents || priceCents || 0) / 100
-              const originalPrice = (salePriceCents && priceCents) ? priceCents / 100 : null
+              const landingPagePriceCents = item.landingPagePrice || 0
+              const currentPriceCents = landingPagePriceCents || salePriceCents || priceCents || 0
+              const currentPrice = currentPriceCents / 100
+              const originalPrice = (landingPagePriceCents || salePriceCents) && priceCents ? priceCents / 100 : null
               
               return (
                 <div key={product.id} className="bg-white rounded-lg shadow-sm p-6">
@@ -146,7 +149,7 @@ const CartPage: React.FC = () => {
                             </div>
                           </div>
                           <button
-                            onClick={() => removeItem(product.id)}
+                            onClick={() => removeItem(product.id, item.landingPagePrice)}
                             className="p-2 text-gray-400 hover:text-red-500 transition-colors"
                           >
                             <TrashIcon className="h-5 w-5" />
@@ -189,9 +192,16 @@ const CartPage: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <p className="text-sm text-gray-600">
-                            {formatPrice(currentPrice)} c/u
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm text-gray-600">
+                              {formatPrice(currentPrice)} c/u
+                            </p>
+                            {item.landingPagePrice && (
+                              <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded">
+                                Precio especial
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 

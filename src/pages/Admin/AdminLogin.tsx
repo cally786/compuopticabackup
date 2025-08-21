@@ -25,7 +25,7 @@ const AdminLogin: React.FC = () => {
 
   // Admin credentials info
   const adminCredentials = {
-    email: 'admin@compuoptica.co',
+    email: 'admin@lunara.co',
     password: 'admin123'
   }
 
@@ -142,11 +142,11 @@ const AdminLogin: React.FC = () => {
       <div className="max-w-md w-full">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <ShieldCheckIcon className="h-8 w-8 text-white" />
+          <div className="flex items-center justify-center space-x-4 mb-6">
+            <span className="text-2xl font-bold text-gray-900 tracking-wide">LUNARA</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Panel Administrativo</h1>
-          <p className="text-gray-600">CompuÓptica - Acceso para administradores</p>
+          <h1 className="text-xl font-bold text-gray-700 mb-2">Panel Administrativo</h1>
+          <p className="text-gray-600">Acceso para administradores</p>
         </div>
 
         {/* Admin credentials info */}
@@ -206,7 +206,7 @@ const AdminLogin: React.FC = () => {
                     : 'border-gray-300 focus:ring-blue-500 focus:border-blue-500'
                   }
                 `}
-                placeholder="admin@compuoptica.co"
+                placeholder="admin@lunara.co"
               />
               {errors.email && (
                 <p className="mt-2 text-sm text-red-600">{errors.email}</p>

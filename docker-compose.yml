@@ -1,53 +1,76 @@
 version: '3.8'
 
 services:
-  web:
-    build: .
+  # Aplicación React + Vite
+  compuoptica-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: compuoptica-dev
     ports:
-      - "5000:5000"
-    environment:
-      - FLASK_ENV=production
-      - MYSQL_HOST=db
-      - MYSQL_USER=compuoptica
-      - MYSQL_PASSWORD=secure_password
-      - MYSQL_DATABASE=compuoptica_ecommerce
-      - REDIS_URL=redis://redis:6379/0
-    depends_on:
-      - db
-      - redis
+      - "5173:5173"  # Vite dev server
+      - "8080:8080"  # Debug WebSocket
+      - "3000:3000"  # Serve estático
     volumes:
-      - ./uploads:/app/uploads
+      # Volúmenes para desarrollo en caliente
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./index.html:/app/index.html
+      - ./package.json:/app/package.json
+      - ./.env:/app/.env
+      # Node modules persistente
+      - node_modules_cache:/app/node_modules
       - ./logs:/app/logs
-
-  db:
-    image: mysql:8.0
     environment:
-      - MYSQL_ROOT_PASSWORD=root_password
-      - MYSQL_DATABASE=compuoptica_ecommerce
-      - MYSQL_USER=compuoptica
-      - MYSQL_PASSWORD=secure_password
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
-    ports:
-      - "3306:3306"
+      - NODE_ENV=development
+      - VITE_HOST=0.0.0.0
+      - VITE_PORT=5173
+      - DEBUG_PORT=8080
+      # Variables Supabase (desde .env)
+      - VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
+      - VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
+      # Variables Siigo (desde .env)
+      - SIIGO_API_URL=${SIIGO_API_URL}
+      - SIIGO_USERNAME=${SIIGO_USERNAME}
+      - SIIGO_ACCESS_KEY=${SIIGO_ACCESS_KEY}
+      - SIIGO_ENVIRONMENT=${SIIGO_ENVIRONMENT}
+      # Variables Wompi (desde .env) - Production keys
+      - VITE_WOMPI_PUBLIC_KEY=${VITE_WOMPI_PUBLIC_KEY}
+      - VITE_WOMPI_PRIVATE_KEY=${VITE_WOMPI_PRIVATE_KEY}
+      - VITE_WOMPI_INTEGRITY_KEY=${VITE_WOMPI_INTEGRITY_KEY}
+      - VITE_WOMPI_EVENTS_KEY=${VITE_WOMPI_EVENTS_KEY}
+      - VITE_WOMPI_ENVIRONMENT=${VITE_WOMPI_ENVIRONMENT}
+    networks:
+      - compuoptica-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5173"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
-  redis:
-    image: redis:7-alpine
+  # Debug WebSocket Server
+  debug-server:
+    image: node:22-alpine
+    container_name: compuoptica-debug
     ports:
-      - "6379:6379"
-
-  nginx:
-    image: nginx:alpine
-    ports:
-      - "80:80"
-      - "443:443"
+      - "8080:8080"
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf
-      - ./frontend:/usr/share/nginx/html
-      - ./uploads:/usr/share/nginx/html/uploads
+      - ./debug-server.js:/app/debug-server.js
+      - ./logs:/app/logs
+    working_dir: /app
+    command: node debug-server.js
+    networks:
+      - compuoptica-network
+    restart: unless-stopped
     depends_on:
-      - web
+      - compuoptica-app
 
 volumes:
-  mysql_data:
+  node_modules_cache:
+    driver: local
+
+networks:
+  compuoptica-network:
+    driver: bridge

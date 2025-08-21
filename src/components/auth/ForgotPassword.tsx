@@ -13,14 +13,16 @@ import { Input } from '../ui/Input'
 
 interface ForgotPasswordProps {
   onClose?: () => void
+  onModeChange?: (mode: 'login' | 'register') => void
 }
 
-const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
-  const { resetPassword, isLoading } = useUserStore()
+const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose, onModeChange }) => {
+  const { resetPassword } = useUserStore()
   
   const [email, setEmail] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isEmailSent, setIsEmailSent] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
 
   // Form validation
   const validateForm = () => {
@@ -44,6 +46,8 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
       return
     }
 
+    setIsLoading(true)
+    
     try {
       const success = await resetPassword(email)
       
@@ -51,7 +55,7 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
         setIsEmailSent(true)
         toast.success('Instrucciones enviadas a tu email')
       } else {
-        toast.error('Error al enviar el email')
+        toast.error('Error al enviar el email. Verifica que el email esté registrado.')
         setErrors({
           general: 'Error al enviar el email. Verifica que el email esté registrado.'
         })
@@ -62,6 +66,8 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
       setErrors({
         general: 'Error del servidor. Intenta nuevamente.'
       })
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -119,11 +125,21 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
             Enviar a otro email
           </Button>
 
-          <Link to="/auth/login">
-            <Button variant="primary" className="w-full">
+          {onModeChange ? (
+            <Button 
+              onClick={() => onModeChange('login')}
+              variant="primary" 
+              className="w-full"
+            >
               Volver al inicio de sesión
             </Button>
-          </Link>
+          ) : (
+            <Link to="/auth/login">
+              <Button variant="primary" className="w-full">
+                Volver al inicio de sesión
+              </Button>
+            </Link>
+          )}
         </div>
 
         {/* Support */}
@@ -231,13 +247,24 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
 
         {/* Back to login */}
         <div className="text-center">
-          <Link
-            to="/auth/login"
-            className="inline-flex items-center text-sm text-blue-600 hover:text-blue-700 font-medium"
-          >
-            <ArrowLeftIcon className="h-4 w-4 mr-1" />
-            Volver al inicio de sesión
-          </Link>
+          {onModeChange ? (
+            <button
+              type="button"
+              onClick={() => onModeChange('login')}
+              className="inline-flex items-center text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              <ArrowLeftIcon className="h-4 w-4 mr-1" />
+              Volver al inicio de sesión
+            </button>
+          ) : (
+            <Link
+              to="/auth/login"
+              className="inline-flex items-center text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              <ArrowLeftIcon className="h-4 w-4 mr-1" />
+              Volver al inicio de sesión
+            </Link>
+          )}
         </div>
       </form>
 
@@ -247,12 +274,22 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onClose }) => {
           <p className="text-sm text-gray-600 mb-2">
             ¿No tienes cuenta todavía?
           </p>
-          <Link
-            to="/auth/register"
-            className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-          >
-            Crear cuenta nueva
-          </Link>
+          {onModeChange ? (
+            <button
+              type="button"
+              onClick={() => onModeChange('register')}
+              className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Crear cuenta nueva
+            </button>
+          ) : (
+            <Link
+              to="/auth/register"
+              className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Crear cuenta nueva
+            </Link>
+          )}
         </div>
       </div>
 

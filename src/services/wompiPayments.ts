@@ -7,6 +7,7 @@ import {
   WompiService, 
   WOMPI_CONFIG 
 } from './wompi'
+import * as CryptoJS from 'crypto-js'
 
 // Transaction verification response
 export interface WompiTransactionVerification {
@@ -99,34 +100,77 @@ export class WompiPaymentService {
   }
 
   /**
-   * Verify webhook signature to ensure authenticity
-   * @param payload Webhook payload
+   * Verify webhook signature to ensure authenticity using HMAC SHA256
+   * @param payload Webhook payload (raw string)
    * @param receivedSignature Signature from webhook headers
+   * @param timestamp Timestamp from webhook headers
    * @returns Boolean indicating if signature is valid
    */
   static verifyWebhookSignature(
     payload: string, 
-    receivedSignature: string
+    receivedSignature: string,
+    timestamp?: string
   ): boolean {
     try {
-      // In production, implement proper signature verification
-      // For now, basic validation in sandbox environment
+      // Basic validation in sandbox environment (but still verify format)
       if (WompiService.isSandbox()) {
         console.log('Webhook signature verification (sandbox):', {
-          payload: payload.substring(0, 100) + '...',
-          signature: receivedSignature
+          payloadLength: payload.length,
+          signatureFormat: receivedSignature.substring(0, 20) + '...',
+          hasTimestamp: !!timestamp
         })
-        return true // Accept all signatures in sandbox
+        
+        // In sandbox, just verify the signature format is correct
+        return receivedSignature && receivedSignature.length > 0
       }
       
-      // Production signature verification would go here
-      // using HMAC SHA256 with webhook secret
-      return true
+      // Production signature verification using HMAC SHA256
+      if (!WOMPI_CONFIG.EVENTS_KEY) {
+        console.error('❌ WOMPI_EVENTS_KEY not configured for webhook verification')
+        return false
+      }
+      
+      // Wompi uses HMAC SHA256: HMAC-SHA256(timestamp + '.' + payload, events_key)
+      const message = timestamp ? `${timestamp}.${payload}` : payload
+      const expectedSignature = CryptoJS.HmacSHA256(message, WOMPI_CONFIG.EVENTS_KEY).toString()
+      
+      // Compare signatures using constant-time comparison to prevent timing attacks
+      const actualSignature = receivedSignature.replace('sha256=', '')
+      const isValid = this.constantTimeStringEquals(expectedSignature, actualSignature)
+      
+      if (!isValid) {
+        console.error('❌ Webhook signature verification failed')
+        console.error('Expected signature:', expectedSignature.substring(0, 10) + '...')
+        console.error('Received signature:', actualSignature.substring(0, 10) + '...')
+      } else {
+        console.log('✅ Webhook signature verified successfully')
+      }
+      
+      return isValid
       
     } catch (error) {
-      console.error('Webhook signature verification failed:', error)
+      console.error('❌ Webhook signature verification error:', error)
       return false
     }
+  }
+
+  /**
+   * Constant-time string comparison to prevent timing attacks
+   * @param a First string
+   * @param b Second string
+   * @returns Boolean indicating if strings are equal
+   */
+  private static constantTimeStringEquals(a: string, b: string): boolean {
+    if (a.length !== b.length) {
+      return false
+    }
+    
+    let result = 0
+    for (let i = 0; i < a.length; i++) {
+      result |= a.charCodeAt(i) ^ b.charCodeAt(i)
+    }
+    
+    return result === 0
   }
 
   /**

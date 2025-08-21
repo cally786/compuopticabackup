@@ -5,6 +5,7 @@ import { useSiigoInvoiceOnly } from './useSiigoInvoiceOnly'
 import { useCheckoutStore } from '../stores/checkoutStore'
 import { useCartStore } from '../stores/cartStore'
 import { stockReservationService } from '../services/StockReservationService'
+import { supabase } from '../services/supabase'
 
 export const usePaymentHandlers = () => {
   const [paymentProcessing, setPaymentProcessing] = useState(false)
@@ -14,6 +15,95 @@ export const usePaymentHandlers = () => {
   const { createSiigoInvoice } = useSiigoInvoiceOnly()
   const { createOrder, shippingInfo } = useCheckoutStore()
   const { items } = useCartStore()
+
+  // Secure order creation via Edge Function
+  const createSecureOrder = async (transaction: any): Promise<string | null> => {
+    console.error('🔐 CREATING SECURE ORDER VIA EDGE FUNCTION')
+    
+    try {
+      // Prepare order data based on current checkout state
+      const billingInfo = useCheckoutStore.getState().billingInfo.sameAsShipping 
+        ? shippingInfo 
+        : useCheckoutStore.getState().billingInfo
+
+      const orderData = {
+        customer_name: `${shippingInfo.firstName} ${shippingInfo.lastName}`,
+        customer_email: shippingInfo.email,
+        customer_phone: shippingInfo.phone,
+        shipping_address: {
+          address_line_1: `${shippingInfo.address?.street} ${shippingInfo.address?.number}`,
+          address_line_2: shippingInfo.address?.complement,
+          neighborhood: shippingInfo.address?.neighborhood,
+          city: shippingInfo.address?.city,
+          state: shippingInfo.address?.department,
+          postal_code: shippingInfo.address?.postalCode,
+          country: 'Colombia'
+        },
+        billing_address: billingInfo.address ? {
+          address_line_1: `${billingInfo.address.street} ${billingInfo.address.number}`,
+          address_line_2: billingInfo.address.complement,
+          neighborhood: billingInfo.address.neighborhood,
+          city: billingInfo.address.city,
+          state: billingInfo.address.department,
+          postal_code: billingInfo.address.postalCode,
+          country: 'Colombia'
+        } : undefined,
+        subtotal_cents: items.reduce((sum, item) => 
+          sum + ((item.product.sale_price_cents || item.product.price_cents) * item.quantity), 0),
+        shipping_cents: useCheckoutStore.getState().selectedShippingOption?.price * 100 || 0,
+        tax_cents: 0, // Tax calculation if needed
+        total_cents: items.reduce((sum, item) => 
+          sum + ((item.product.sale_price_cents || item.product.price_cents) * item.quantity), 0) +
+          (useCheckoutStore.getState().selectedShippingOption?.price * 100 || 0),
+        items: items.map(item => ({
+          product_id: item.product.id,
+          quantity: item.quantity,
+          unit_price_cents: item.product.sale_price_cents || item.product.price_cents
+        }))
+      }
+
+      const requestData = {
+        orderData,
+        transactionId: transaction.id,
+        transactionReference: transaction.reference
+      }
+
+      console.error('🔐 EDGE FUNCTION REQUEST DATA:', requestData)
+
+      // Get current auth token
+      const { data: { session } } = await supabase.auth.getSession()
+      const authToken = session?.access_token
+
+      // Call Edge Function
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-secure-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken || import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify(requestData)
+      })
+
+      const result = await response.json()
+      console.error('🔐 EDGE FUNCTION RESPONSE:', result)
+
+      if (!response.ok) {
+        throw new Error(result.error || 'Edge Function failed')
+      }
+
+      if (result.success && result.order?.id) {
+        console.error('✅ SECURE ORDER CREATED:', result.order.id)
+        return result.order.id
+      } else {
+        throw new Error(result.message || 'Order creation failed')
+      }
+
+    } catch (error) {
+      console.error('❌ SECURE ORDER CREATION ERROR:', error)
+      throw error
+    }
+  }
 
   const handlePaymentSuccess = async (data: any) => {
     console.error('🔥 HANDLE PAYMENT SUCCESS STARTED')
@@ -47,20 +137,20 @@ export const usePaymentHandlers = () => {
       }
       
       if (confirmation.success) {
-        // Create order after successful payment
-        console.error('📝 CREATING ORDER...')
+        // Create order after successful payment using secure validation
+        console.error('📝 CREATING SECURE ORDER...')
         console.error('📋 SHIPPING INFO AVAILABLE:', !!shippingInfo?.firstName)
         console.error('📋 ITEMS IN CART:', items?.length || 0)
         
-        // Add timeout to createOrder to prevent hanging
-        console.error('🔥 CALLING CREATE ORDER FUNCTION')
-        const orderPromise = createOrder()
+        // Use secure order creation via Edge Function
+        console.error('🔐 CALLING SECURE ORDER CREATION')
+        const secureOrderPromise = createSecureOrder(transaction)
         const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Order creation timeout after 10 seconds')), 10000)
+          setTimeout(() => reject(new Error('Secure order creation timeout after 15 seconds')), 15000)
         )
         
-        console.error('🔥 WAITING FOR ORDER CREATION (MAX 10 SECONDS)')
-        const orderId = await Promise.race([orderPromise, timeoutPromise])
+        console.error('🔐 WAITING FOR SECURE ORDER CREATION (MAX 15 SECONDS)')
+        const orderId = await Promise.race([secureOrderPromise, timeoutPromise])
         console.error('📝 ORDER CREATION RESULT:', orderId)
         console.error('📝 ORDER CREATION RESULT TYPE:', typeof orderId)
         
@@ -220,7 +310,8 @@ export const usePaymentHandlers = () => {
       duration: 5000
     })
     
-    // For pending payments, still create the order but with pending status
+    // For pending payments, use regular order creation (not secure validation)
+    // since payment is still pending verification
     try {
       const orderId = await createOrder()
       if (orderId) {
